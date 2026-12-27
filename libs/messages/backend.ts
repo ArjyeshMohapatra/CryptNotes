@@ -18,11 +18,14 @@ export const BACKEND_MESSAGES = {
   },
   notes: {
     notFound: "Note not found",
+    blockNotFound: "Note block not found",
   },
   validation: {
     namePairRequired: "nameCiphertext and nameNonce must be updated together",
     descriptionPairRequired:
       "descriptionCiphertext and descriptionNonce must both be set or both be null",
     titlePairRequired: "titleCiphertext and titleNonce must be updated together",
+    contentPairRequired:
+      "contentCiphertext and contentNonce must be updated together",
   },
 } as const;

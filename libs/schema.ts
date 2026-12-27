@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, boolean, timestamp, jsonb, customType, AnyPgColumn, integer } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, boolean, timestamp, jsonb, customType, AnyPgColumn, integer, unique } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -78,3 +78,21 @@ export const notes = pgTable("notes", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const noteBlocks = pgTable(
+  "note_blocks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    noteId: uuid("note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    type: varchar("type", { length: 50 }).notNull(),
+    contentCiphertext: bytea("content_ciphertext").notNull(),
+    contentNonce: bytea("content_nonce").notNull(),
+    position: integer("position").notNull().default(0),
+    encryptionVersion: integer("encryption_version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [unique("note_blocks_id_note_id_unique").on(table.id, table.noteId)]
+);

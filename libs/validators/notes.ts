@@ -77,3 +77,26 @@ export const updateNoteSchema = z.object({
   (d) => (d.titleCiphertext === undefined) === (d.titleNonce === undefined),
   { message: BACKEND_MESSAGES.validation.titlePairRequired }
 );
+
+export const noteBlockTypeSchema = z.enum([
+  "text",
+  "drawing",
+  "code",
+  "image",
+  "attachment",
+  "other",
+]);
+
+export const upsertNoteBlockSchema = z
+  .object({
+    blockId: z.string().uuid().optional(),
+    type: noteBlockTypeSchema.default("text"),
+    contentCiphertext: z.string().min(1),
+    contentNonce: z.string().min(1),
+    position: z.number().int().min(0).optional(),
+    encryptionVersion: z.number().int().min(1).optional(),
+  })
+  .refine(
+    (d) => (d.contentCiphertext === undefined) === (d.contentNonce === undefined),
+    { message: BACKEND_MESSAGES.validation.contentPairRequired }
+  );

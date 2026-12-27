@@ -1,26 +1,22 @@
 "use client";
 
+import { useCallback, useEffect, useRef } from "react";
+import type { JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
-  AlignLeft,
-  Bold,
-  Code,
   FileText,
   FolderInput,
-  Italic,
-  Link2,
-  List,
-  ListOrdered,
   Loader2,
   Pin,
   Plus,
+  Save,
   Star,
   Trash2,
-  Underline,
   X,
 } from "lucide-react";
-import type { DecryptedNote, DecryptedNotebook } from "./models";
+import type { DecryptedNote, DecryptedNotebook, SaveStatus } from "./models";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
+import { NoteEditor } from "./NoteEditor";
 
 type EditorPaneProps = {
   selectedNote: DecryptedNote | null;
@@ -29,11 +25,20 @@ type EditorPaneProps = {
   onCanvasTitleChange: (title: string) => void;
   savingTitle: boolean;
   creatingNote: boolean;
+  loadingContent: boolean;
+  noteContent: JSONContent | null;
+  saveStatus: SaveStatus;
+  onSaveStatusChange: (status: SaveStatus) => void;
   error: string | null;
   onDismissError: () => void;
   onCreateNote: () => void;
   onCloseNote: () => void;
   onRenameNote: (noteId: string, title: string) => Promise<boolean>;
+  onSaveContent: (
+    noteId: string,
+    jsonString: string,
+    options?: { keepalive?: boolean }
+  ) => Promise<boolean>;
   onMoveNote: (noteId: string, notebookId: string | null) => void;
   onPatchNoteFlags: (
     note: DecryptedNote,
@@ -49,15 +54,117 @@ export function EditorPane({
   onCanvasTitleChange,
   savingTitle,
   creatingNote,
+  loadingContent,
+  noteContent,
+  saveStatus,
+  onSaveStatusChange,
   error,
   onDismissError,
   onCreateNote,
   onCloseNote,
   onRenameNote,
+  onSaveContent,
   onMoveNote,
   onPatchNoteFlags,
   onSoftDeleteNote,
 }: EditorPaneProps) {
+  const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
+  const latestContentRef = useRef<string | null>(null);
+  const isDirtyRef = useRef(false);
+
+  const flushSave = useCallback(
+    (options?: { keepalive?: boolean }) => {
+      const noteId = activeNoteIdRef.current;
+      const content = latestContentRef.current;
+      if (!noteId || !content || !isDirtyRef.current) return;
+
+      isDirtyRef.current = false;
+      onSaveContent(noteId, content, options).then((ok) => {
+        if (!ok && activeNoteIdRef.current === noteId) {
+          // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
+          isDirtyRef.current = true;
+        }
+      });
+    },
+    [onSaveContent]
+  );
+
+  // When switching notes or unmounting, flush any unsaved changes for the previous note.
+  useEffect(() => {
+    activeNoteIdRef.current = selectedNote?.id ?? null;
+    latestContentRef.current = null;
+    isDirtyRef.current = false;
+
+    return () => {
+      flushSave({ keepalive: true });
+    };
+  }, [selectedNote?.id, flushSave]);
+
+  // Intercept Ctrl+S / Cmd+S and flush on tab switch, window blur, or close.
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        flushSave();
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === "hidden") {
+        flushSave({ keepalive: true });
+      }
+    }
+
+    function handleWindowBlur() {
+      flushSave({ keepalive: true });
+    }
+
+    function handlePageHide() {
+      flushSave({ keepalive: true });
+    }
+
+    function handleBeforeUnload(e: BeforeUnloadEvent) {
+      if (isDirtyRef.current) {
+        flushSave({ keepalive: true });
+        e.preventDefault();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [flushSave]);
+
+  function handleContentChange(jsonString: string) {
+    if (!selectedNote) return;
+    latestContentRef.current = jsonString;
+    if (!isDirtyRef.current) {
+      isDirtyRef.current = true;
+      onSaveStatusChange("dirty");
+    }
+  }
+
+  const statusLabel =
+    saveStatus === "dirty"
+      ? PORTAL_MESSAGES.notes.saveStatus.dirty
+      : saveStatus === "saving"
+        ? PORTAL_MESSAGES.notes.saveStatus.saving
+        : saveStatus === "saved"
+          ? PORTAL_MESSAGES.notes.saveStatus.saved
+          : saveStatus === "error"
+            ? PORTAL_MESSAGES.notes.saveStatus.error
+            : null;
+
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-card">
       {/* Top Tab Bar */}
@@ -98,12 +205,30 @@ export function EditorPane({
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
+              onClick={() => flushSave()}
+              disabled={saveStatus === "saving"}
+              title="Save (Ctrl+S)"
+              aria-label="Save note"
+              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-50 ${
+                saveStatus === "dirty"
+                  ? "bg-white/10 text-amber-300"
+                  : "text-subtle hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Save className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() =>
                 onPatchNoteFlags(selectedNote, {
                   isPinned: !selectedNote.isPinned,
                 })
               }
-              title={selectedNote.isPinned ? "Unpin note" : "Pin note"}
+              title={
+                selectedNote.isPinned
+                  ? PORTAL_MESSAGES.common.unpin
+                  : PORTAL_MESSAGES.common.pin
+              }
               className={`rounded p-1.5 transition cursor-pointer ${
                 selectedNote.isPinned
                   ? "bg-white/10 text-accent"
@@ -121,8 +246,8 @@ export function EditorPane({
               }
               title={
                 selectedNote.isFavorite
-                  ? "Remove from favorites"
-                  : "Add to favorites"
+                  ? PORTAL_MESSAGES.common.unfavorite
+                  : PORTAL_MESSAGES.common.favorite
               }
               className={`rounded p-1.5 transition cursor-pointer ${
                 selectedNote.isFavorite
@@ -139,7 +264,7 @@ export function EditorPane({
             <button
               type="button"
               onClick={() => onSoftDeleteNote(selectedNote)}
-              title="Delete note"
+              title={PORTAL_MESSAGES.common.delete}
               className="rounded p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -147,23 +272,6 @@ export function EditorPane({
           </div>
         )}
       </header>
-
-      {/* Quiet Formatting Toolbar (Step 3 TipTap hooks in here) */}
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-white/10 bg-card px-4 text-dim">
-        <Bold className="mx-1.5 h-3.5 w-3.5" />
-        <Italic className="mx-1.5 h-3.5 w-3.5" />
-        <Underline className="mx-1.5 h-3.5 w-3.5" />
-        <span className="mx-1.5 h-4 w-px bg-white/10" />
-        <List className="mx-1.5 h-3.5 w-3.5" />
-        <ListOrdered className="mx-1.5 h-3.5 w-3.5" />
-        <AlignLeft className="mx-1.5 h-3.5 w-3.5" />
-        <span className="mx-1.5 h-4 w-px bg-white/10" />
-        <Link2 className="mx-1.5 h-3.5 w-3.5" />
-        <Code className="mx-1.5 h-3.5 w-3.5" />
-        <span className="ml-auto text-[11px] text-dim">
-          {PORTAL_MESSAGES.notes.empty.editorToolbarNote}
-        </span>
-      </div>
 
       {/* Error banner */}
       {error && (
@@ -186,85 +294,119 @@ export function EditorPane({
       )}
 
       {/* Document Writing Area */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-8 py-8 md:px-14">
-        {selectedNote ? (
-          <div className="mx-auto max-w-3xl space-y-5">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!savingTitle && canvasTitle.trim() !== selectedNote.title) {
-                  onRenameNote(selectedNote.id, canvasTitle);
-                }
-              }}
-            >
-              <input
-                type="text"
-                value={canvasTitle}
-                onChange={(e) => onCanvasTitleChange(e.target.value)}
-                onBlur={() => {
-                  if (
-                    !savingTitle &&
-                    canvasTitle.trim() &&
-                    canvasTitle.trim() !== selectedNote.title
-                  ) {
-                    onRenameNote(selectedNote.id, canvasTitle);
-                  }
-                }}
-                placeholder="Note title"
-                className="w-full bg-transparent text-[28px] font-semibold tracking-tight text-white placeholder:text-dim outline-none"
-              />
-            </form>
-
-            {/* Inline Notebook Assignment */}
-            <div className="flex items-center gap-3 text-xs text-subtle">
-              <label className="inline-flex items-center gap-1.5">
-                <FolderInput className="h-3.5 w-3.5" />
-                <select
-                  value={selectedNote.notebookId ?? ""}
-                  onChange={(e) =>
-                    onMoveNote(
-                      selectedNote.id,
-                      e.target.value ? e.target.value : null
-                    )
-                  }
-                  className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
-                >
-                  <option value="">{PORTAL_MESSAGES.notes.defaults.noNotebook}</option>
-                  {notebooks.map((nb) => (
-                    <option key={nb.id} value={nb.id}>
-                      {nb.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {savingTitle && <span className="text-accent">{PORTAL_MESSAGES.common.saving}</span>}
-            </div>
-
-            <div className="pt-2 text-sm leading-relaxed text-dim">
-              {PORTAL_MESSAGES.notes.empty.editorPlaceholder}
-            </div>
+      {selectedNote ? (
+        loadingContent ? (
+          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-subtle">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {PORTAL_MESSAGES.notes.empty.loadingContent}
           </div>
         ) : (
-          <div className="mx-auto flex h-full max-w-md flex-col items-start justify-center space-y-3">
-            <p className="text-sm text-subtle">
-              {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
-            </p>
-            <button
-              type="button"
-              onClick={onCreateNote}
-              disabled={creatingNote}
-              className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {PORTAL_MESSAGES.notes.empty.newNote}
-            </button>
-          </div>
-        )}
-      </div>
+          <NoteEditor
+            key={selectedNote.id}
+            initialContent={noteContent}
+            onChange={handleContentChange}
+            header={
+              <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-1">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (
+                      !savingTitle &&
+                      canvasTitle.trim() !== selectedNote.title
+                    ) {
+                      onRenameNote(selectedNote.id, canvasTitle);
+                    }
+                  }}
+                  className="min-w-0 flex-1"
+                >
+                  <input
+                    type="text"
+                    value={canvasTitle}
+                    onChange={(e) => onCanvasTitleChange(e.target.value)}
+                    onBlur={() => {
+                      if (
+                        !savingTitle &&
+                        canvasTitle.trim() &&
+                        canvasTitle.trim() !== selectedNote.title
+                      ) {
+                        onRenameNote(selectedNote.id, canvasTitle);
+                      }
+                    }}
+                    placeholder="Note title"
+                    className="w-full bg-transparent text-[28px] font-semibold tracking-tight text-white placeholder:text-dim outline-none"
+                  />
+                </form>
+
+                {/* Inline Notebook Assignment */}
+                <div className="flex shrink-0 items-center gap-2.5 text-xs text-subtle">
+                  {savingTitle && (
+                    <span className="text-accent">
+                      {PORTAL_MESSAGES.common.saving}
+                    </span>
+                  )}
+                  <label className="inline-flex items-center gap-1.5">
+                    <FolderInput className="h-3.5 w-3.5 shrink-0" />
+                    <select
+                      value={selectedNote.notebookId ?? ""}
+                      onChange={(e) =>
+                        onMoveNote(
+                          selectedNote.id,
+                          e.target.value ? e.target.value : null
+                        )
+                      }
+                      className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
+                    >
+                      <option value="">
+                        {PORTAL_MESSAGES.notes.defaults.noNotebook}
+                      </option>
+                      {notebooks.map((nb) => (
+                        <option key={nb.id} value={nb.id}>
+                          {nb.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+            }
+          />
+        )
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col items-start justify-center mx-auto max-w-md space-y-3 px-8">
+          <p className="text-sm text-subtle">
+            {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
+          </p>
+          <button
+            type="button"
+            onClick={onCreateNote}
+            disabled={creatingNote}
+            className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {PORTAL_MESSAGES.notes.empty.newNote}
+          </button>
+        </div>
+      )}
 
       {/* Bottom Status Bar */}
       <footer className="flex h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint">
-        <div className="flex items-center gap-2.5" />
+        <div className="flex items-center gap-2">
+          {selectedNote && statusLabel && (
+            <span
+              className={
+                saveStatus === "error"
+                  ? "text-red-300"
+                  : saveStatus === "dirty"
+                    ? "text-amber-300"
+                    : saveStatus === "saving"
+                      ? "text-accent"
+                      : "text-emerald-300"
+              }
+            >
+              {statusLabel}
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-3">
           {selectedNote && (
             <>

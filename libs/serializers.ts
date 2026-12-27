@@ -1,4 +1,4 @@
-import { notebooks, notes } from "@/libs/schema";
+import { noteBlocks, notebooks, notes } from "@/libs/schema";
 
 export function serializeNotebook(row: typeof notebooks.$inferSelect) {
   return {
@@ -15,5 +15,13 @@ export function serializeNote(row: typeof notes.$inferSelect) {
     ...row,
     titleCiphertext: row.titleCiphertext.toString("base64"),
     titleNonce: row.titleNonce.toString("base64"),
+  };
+}
+
+export function serializeNoteBlock(row: typeof noteBlocks.$inferSelect) {
+  return {
+    ...row,
+    contentCiphertext: row.contentCiphertext.toString("base64"),
+    contentNonce: row.contentNonce.toString("base64"),
   };
 }

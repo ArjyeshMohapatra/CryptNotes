@@ -53,3 +53,25 @@ export type DecryptedNote = {
 };
 
 export type NavView = "all" | "notebooks" | "favorites";
+
+export type NoteBlockType =
+  | "text"
+  | "drawing"
+  | "code"
+  | "image"
+  | "attachment"
+  | "other";
+
+export type ApiNoteBlock = {
+  id: string;
+  noteId: string;
+  type: NoteBlockType;
+  contentCiphertext: string;
+  contentNonce: string;
+  position: number;
+  encryptionVersion: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SaveStatus = "idle" | "dirty" | "saving" | "saved" | "error";
