@@ -14,6 +14,10 @@ export const createNotebookSchema = z
     encryptionVersion: z.number().int().min(1).optional(),
   })
   .refine(
+    (d) => (d.nameCiphertext === undefined) === (d.nameNonce === undefined),
+    { message: "nameCiphertext and nameNonce must be updated together" }
+  )
+  .refine(
     (d) => (d.descriptionCiphertext == null) === (d.descriptionNonce == null),
     { message: "descriptionCiphertext and descriptionNonce must both be set or both be null" }
   );
@@ -32,6 +36,10 @@ export const updateNotebookSchema = z
     encryptionVersion: z.number().int().min(1).optional(),
   })
   .refine(
+    (d) => (d.nameCiphertext === undefined) === (d.nameNonce === undefined),
+    { message: "nameCiphertext and nameNonce must be updated together" }
+  )
+  .refine(
     (d) =>
       (d.descriptionCiphertext === undefined && d.descriptionNonce === undefined) ||
       (d.descriptionCiphertext == null) === (d.descriptionNonce == null),
@@ -47,7 +55,11 @@ export const createNoteSchema = z.object({
   isArchived: z.boolean().optional(),
   position: z.number().int().min(0).optional(),
   encryptionVersion: z.number().int().min(1).optional(),
-});
+})
+.refine(
+  (d) => (d.titleCiphertext === undefined) === (d.titleNonce === undefined),
+  { message: "titleCiphertext and titleNonce must be updated together" }
+);
 
 export const updateNoteSchema = z.object({
   notebookId: z.string().uuid().nullable().optional(),
@@ -59,4 +71,8 @@ export const updateNoteSchema = z.object({
   position: z.number().int().min(0).optional(),
   deletedAt: z.string().datetime().nullable().optional(),
   encryptionVersion: z.number().int().min(1).optional(),
-});
+})
+.refine(
+  (d) => (d.titleCiphertext === undefined) === (d.titleNonce === undefined),
+  { message: "titleCiphertext and titleNonce must be updated together" }
+);

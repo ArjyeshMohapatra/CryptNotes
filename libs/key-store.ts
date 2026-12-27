@@ -20,10 +20,7 @@ function openKeyDb(): Promise<IDBDatabase> {
 }
 
 // Save the CryptoKey.
-export async function saveMasterKey(
-  userId: string,
-  key: CryptoKey
-): Promise<void> {
+export async function saveMasterKey( userId: string, key: CryptoKey ): Promise<void> {
   const db = await openKeyDb();
 
   return new Promise((resolve, reject) => {
@@ -49,9 +46,7 @@ export async function saveMasterKey(
 }
 
 // Retrieve the CryptoKey.
-export async function loadMasterKey(
-  userId: string
-): Promise<CryptoKey | null> {
+export async function loadMasterKey( userId: string ): Promise<CryptoKey | null> {
   const db = await openKeyDb();
 
   return new Promise((resolve, reject) => {

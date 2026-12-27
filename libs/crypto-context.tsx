@@ -1,21 +1,8 @@
 
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  ReactNode,
-} from "react";
-
-import {
-  clearMasterKey,
-  loadMasterKey,
-  saveMasterKey,
-} from "@/libs/key-store";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
+import { clearMasterKey, loadMasterKey, saveMasterKey } from "@/libs/key-store";
 
 type AuthUser = {
   id: string;
@@ -38,11 +25,7 @@ const CryptoContext = createContext<CryptoContextValue | undefined>(
 
 const CHANNEL_NAME = "cryptnotes_auth_sync";
 
-export function CryptoProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export function CryptoProvider({ children }: { children: ReactNode; }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [masterKey, setMasterKey] = useState<CryptoKey | null>(null);
   const [isRestoring, setIsRestoring] = useState(true);
