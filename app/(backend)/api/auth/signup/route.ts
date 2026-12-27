@@ -5,6 +5,7 @@ import { users, userEncryptionKeys } from "@/libs/schema";
 import { signupSchema } from "@/libs/validators/auth";
 import { hashPassword } from "@/libs/auth";
 import { createSession } from "@/libs/session";
+import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 
 
 export async function POST(req: Request) {
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: parsed.error.flatten() },
+        { error: BACKEND_MESSAGES.common.validationFailed, details: parsed.error.flatten() },
         { status: 400 }
       );
     }
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
 
     if (existing.length > 0) {
       return NextResponse.json(
-        { error: "Username or email already exists" },
+        { error: BACKEND_MESSAGES.auth.userAlreadyExists },
         { status: 409 }
       );
     }
@@ -64,6 +65,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ status: true, user: createdUser }, { status: 201 });
   } catch (err) {
     console.error("Signup error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.internalServerError }, { status: 500 });
   }
 }

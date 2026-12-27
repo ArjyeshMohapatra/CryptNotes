@@ -6,6 +6,7 @@ import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { deriveAuthHash, unwrapMasterKey } from "@/libs/crypto-client";
 import { useCrypto } from "@/libs/crypto-context";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,7 +45,7 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Login failed");
+        setError(data.error || PORTAL_MESSAGES.auth.login.failed);
         return;
       }
 
@@ -53,7 +54,7 @@ export default function LoginPage() {
       router.replace("/notes");
     } catch (err) {
       console.error(err);
-      setError("Failed to unlock account. Check your credentials.");
+      setError(PORTAL_MESSAGES.auth.login.unlockFailed);
     } finally {
       setLoading(false);
     }
@@ -63,7 +64,7 @@ export default function LoginPage() {
     <div className="space-y-3">
       <header className="space-y-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-white">
-          Welcome back
+          {PORTAL_MESSAGES.auth.login.title}
         </h1>
       </header>
 
@@ -81,7 +82,7 @@ export default function LoginPage() {
         <div className="space-y-1.5">
           <label
             htmlFor="username"
-            className="block text-sm font-medium text-[#d8dce9]"
+            className="block text-sm font-medium text-text-soft"
           >
             Username
           </label>
@@ -89,18 +90,18 @@ export default function LoginPage() {
             id="username"
             type="text"
             autoComplete="username"
-            placeholder="yourname"
+            placeholder={PORTAL_MESSAGES.auth.placeholders.username}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
-            className="w-full rounded-lg border border-white/10 bg-[#2b2e3d] px-3.5 py-2.5 text-sm text-white placeholder:text-[#7f859e] outline-none transition focus:border-[#a5b0e3] focus:ring-2 focus:ring-[#a5b0e3]/20"
+            className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor="email"
-            className="block text-sm font-medium text-[#d8dce9]"
+            className="block text-sm font-medium text-text-soft"
           >
             Email
           </label>
@@ -108,18 +109,18 @@ export default function LoginPage() {
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="you@example.com"
+            placeholder={PORTAL_MESSAGES.auth.placeholders.email}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-lg border border-white/10 bg-[#2b2e3d] px-3.5 py-2.5 text-sm text-white placeholder:text-[#7f859e] outline-none transition focus:border-[#a5b0e3] focus:ring-2 focus:ring-[#a5b0e3]/20"
+            className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor="password"
-            className="block text-sm font-medium text-[#d8dce9]"
+            className="block text-sm font-medium text-text-soft"
           >
             Password
           </label>
@@ -128,18 +129,18 @@ export default function LoginPage() {
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              placeholder="Enter your password"
+              placeholder={PORTAL_MESSAGES.auth.placeholders.currentPassword}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className="w-full rounded-lg border border-white/10 bg-[#2b2e3d] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-[#7f859e] outline-none transition focus:border-[#a5b0e3] focus:ring-2 focus:ring-[#a5b0e3]/20"
+              className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#9ca3bc] transition hover:text-white cursor-pointer"
+              aria-label={showPassword ? PORTAL_MESSAGES.common.hidePassword : PORTAL_MESSAGES.common.showPassword}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-subtle transition hover:text-white cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" />
@@ -153,26 +154,26 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#eef0f7] px-4 py-2.5 text-sm font-medium text-[#262936] shadow-sm transition hover:bg-white active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
+          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-btn-light px-4 py-2.5 text-sm font-medium text-btn-ink shadow-sm transition hover:bg-white active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
         >
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Unlocking...
+              {PORTAL_MESSAGES.auth.login.loading}
             </>
           ) : (
-            "Log in"
+            PORTAL_MESSAGES.auth.login.submit
           )}
         </button>
       </form>
 
-      <p className="text-center text-sm text-[#b7bccf]">
-        New to CryptNotes?{" "}
+      <p className="text-center text-sm text-muted">
+        {PORTAL_MESSAGES.auth.login.switchPrompt}{" "}
         <Link
           href="/auth/signup"
           className="font-medium text-white underline-offset-4 hover:underline"
         >
-          Create an account
+          {PORTAL_MESSAGES.auth.login.switchLink}
         </Link>
       </p>
     </div>

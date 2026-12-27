@@ -16,9 +16,9 @@ const SECURITY_POINTS = [
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen w-full flex bg-[#44485d] text-[#f4f5f9] font-sans">
+    <div className="min-h-screen w-full flex bg-bg text-foreground font-sans">
       {/* Left Brand Panel */}
-      <aside className="hidden md:flex md:w-[54%] xl:w-[58%] relative flex-col justify-between gap-8 overflow-hidden bg-[#3a3d50] text-[#f4f5f9] p-8 lg:p-12 xl:p-16 border-r border-white/10">
+      <aside className="hidden md:flex md:w-[54%] xl:w-[58%] relative flex-col justify-between gap-8 overflow-hidden bg-sidebar text-foreground p-8 lg:p-12 xl:p-16 border-r border-white/10">
         {/* Subtle grid + soft ambient glow */}
         <div
           aria-hidden="true"
@@ -26,16 +26,16 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-32 -left-32 h-[420px] w-[420px] rounded-full bg-[#6d7499]/25 blur-3xl"
+          className="pointer-events-none absolute -top-32 -left-32 h-[420px] w-[420px] rounded-full bg-glow-light/25 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-40 right-0 h-[360px] w-[360px] rounded-full bg-[#2a2d3b]/50 blur-3xl"
+          className="pointer-events-none absolute -bottom-40 right-0 h-[360px] w-[360px] rounded-full bg-glow-dark/50 blur-3xl"
         />
 
         {/* Brand mark */}
         <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#2f3242] text-[#f4f5f9] shadow-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-surface-deep text-foreground shadow-sm">
             <Lock className="h-4 w-4" strokeWidth={2} />
           </div>
           <span className="text-base font-semibold tracking-tight text-white">
@@ -48,7 +48,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <h2 className="text-2xl lg:text-4xl xl:text-[42px] font-semibold leading-[1.15] tracking-tight text-white">
             Private notes, encrypted on your device.
           </h2>
-          <p className="text-sm lg:text-[15px] leading-relaxed text-[#c4c8d9]">
+          <p className="text-sm lg:text-[15px] leading-relaxed text-text-secondary">
             A quiet workspace built for thoughts that should stay yours. Unlock
             your vault locally—even across tabs—without exposing your keys.
           </p>
@@ -59,13 +59,13 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           {SECURITY_POINTS.map(({ icon: Icon, title, description }) => (
             <div
               key={title}
-              className="space-y-1.5 lg:space-y-2 rounded-xl border border-white/10 bg-[#313445]/90 p-3 lg:p-4 shadow-sm"
+              className="space-y-1.5 lg:space-y-2 rounded-xl border border-white/10 bg-surface-elevated/90 p-3 lg:p-4 shadow-sm"
             >
-              <div className="flex items-center gap-2 text-[#eef0f7]">
-                <Icon className="h-4 w-4 text-[#a9b1d1] shrink-0" />
+              <div className="flex items-center gap-2 text-btn-light">
+                <Icon className="h-4 w-4 text-accent shrink-0" />
                 <span className="text-xs lg:text-sm font-medium">{title}</span>
               </div>
-              <p className="text-[11px] lg:text-xs leading-relaxed text-[#a8adc2]">
+              <p className="text-[11px] lg:text-xs leading-relaxed text-muted">
                 {description}
               </p>
             </div>
@@ -74,11 +74,11 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Right Form Panel */}
-      <main className="flex w-full md:w-[46%] xl:w-[42%] flex-col justify-center px-6 py-8 md:px-8 lg:px-14 bg-[#44485d]">
+      <main className="flex w-full md:w-[46%] xl:w-[42%] flex-col justify-center px-6 py-8 md:px-8 lg:px-14 bg-bg">
         <div className="mx-auto w-full max-w-[420px]">
           {/* Mobile brand header */}
           <div className="mb-4 flex items-center gap-2.5 md:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#313445] text-[#f4f5f9]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-surface-elevated text-foreground">
               <Lock className="h-4 w-4" strokeWidth={2} />
             </div>
             <span className="text-base font-semibold tracking-tight text-white">
@@ -86,7 +86,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             </span>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-[#35384a] p-6 lg:p-8 shadow-xl shadow-black/20">
+          <div className="rounded-2xl border border-white/10 bg-card p-6 lg:p-8 shadow-xl shadow-black/20">
             {children}
           </div>
         </div>

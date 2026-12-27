@@ -5,11 +5,12 @@ import { notebooks, notes } from "@/libs/schema";
 import { getSession } from "@/libs/session";
 import { updateNoteSchema } from "@/libs/validators/notes";
 import { serializeNote } from "@/libs/serializers";
+import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.unauthorized }, { status: 401 });
   }
 
   const { id } = await params;
@@ -20,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .limit(1);
 
   if (!note) {
-    return NextResponse.json({ error: "Note not found" }, { status: 404 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.notes.notFound }, { status: 404 });
   }
 
   return NextResponse.json({ note: serializeNote(note) });
@@ -29,7 +30,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function PATCH(req: Request,{ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.unauthorized }, { status: 401 });
   }
 
   const { id } = await params;
@@ -37,7 +38,7 @@ export async function PATCH(req: Request,{ params }: { params: Promise<{ id: str
   const parsed = updateNoteSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
+      { error: BACKEND_MESSAGES.common.validationFailed, details: parsed.error.flatten() },
       { status: 400 }
     );
   }
@@ -55,7 +56,7 @@ export async function PATCH(req: Request,{ params }: { params: Promise<{ id: str
       .limit(1);
 
     if (!nb) {
-      return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
+      return NextResponse.json({ error: BACKEND_MESSAGES.notebooks.notFound }, { status: 404 });
     }
   }
 
@@ -83,7 +84,7 @@ export async function PATCH(req: Request,{ params }: { params: Promise<{ id: str
     .returning();
 
   if (!updated) {
-    return NextResponse.json({ error: "Note not found" }, { status: 404 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.notes.notFound }, { status: 404 });
   }
 
   return NextResponse.json({ note: serializeNote(updated) });
@@ -92,7 +93,7 @@ export async function PATCH(req: Request,{ params }: { params: Promise<{ id: str
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.unauthorized }, { status: 401 });
   }
 
   const { id } = await params;
@@ -102,7 +103,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     .returning({ id: notes.id });
 
   if (!deleted) {
-    return NextResponse.json({ error: "Note not found" }, { status: 404 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.notes.notFound }, { status: 404 });
   }
 
   return NextResponse.json({ deleted: true, id: deleted.id });

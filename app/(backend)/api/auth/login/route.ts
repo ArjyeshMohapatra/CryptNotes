@@ -5,6 +5,7 @@ import { users, userEncryptionKeys } from "@/libs/schema";
 import { loginSchema } from "@/libs/validators/auth";
 import { verifyPassword } from "@/libs/auth";
 import { createSession } from "@/libs/session";
+import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 
 export async function POST(req: Request) {
   try {
@@ -13,7 +14,7 @@ export async function POST(req: Request) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: parsed.error.flatten() },
+        { error: BACKEND_MESSAGES.common.validationFailed, details: parsed.error.flatten() },
         { status: 400 }
       );
     }
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
 
     if (!user) {
       return NextResponse.json(
-        { error: "Invalid email or password" },
+        { error: BACKEND_MESSAGES.auth.invalidCredentials },
         { status: 401 }
       );
     }
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     const isValid = await verifyPassword(password, user.passwordHash);
     if (!isValid) {
       return NextResponse.json(
-        { error: "Invalid email or password" },
+        { error: BACKEND_MESSAGES.auth.invalidCredentials },
         { status: 401 }
       );
     }
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
 
     if (!keyRow) {
       return NextResponse.json(
-        { error: "Encryption keys not found for user" },
+        { error: BACKEND_MESSAGES.auth.encryptionKeysNotFound },
         { status: 500 }
       );
     }
@@ -89,6 +90,6 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error("Login error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.internalServerError }, { status: 500 });
   }
 }

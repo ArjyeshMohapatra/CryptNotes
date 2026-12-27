@@ -5,11 +5,12 @@ import { notebooks } from "@/libs/schema";
 import { getSession } from "@/libs/session";
 import { updateNotebookSchema } from "@/libs/validators/notes";
 import { serializeNotebook } from "@/libs/serializers";
+import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.unauthorized }, { status: 401 });
   }
 
   const { id } = await params;
@@ -17,7 +18,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const parsed = updateNotebookSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
+      { error: BACKEND_MESSAGES.common.validationFailed, details: parsed.error.flatten() },
       { status: 400 }
     );
   }
@@ -25,7 +26,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (parsed.data.parentId !== undefined && parsed.data.parentId !== null) {
     if (parsed.data.parentId === id) {
       return NextResponse.json(
-        { error: "Notebook cannot be its own parent" },
+        { error: BACKEND_MESSAGES.notebooks.cannotBeOwnParent },
         { status: 400 }
       );
     }
@@ -43,7 +44,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     if (!parent) {
       return NextResponse.json(
-        { error: "Parent notebook not found" },
+        { error: BACKEND_MESSAGES.notebooks.parentNotFound },
         { status: 404 }
       );
     }
@@ -86,7 +87,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     .returning();
 
   if (!updated) {
-    return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.notebooks.notFound }, { status: 404 });
   }
 
   return NextResponse.json({ notebook: serializeNotebook(updated) });
@@ -95,7 +96,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.unauthorized }, { status: 401 });
   }
 
   const { id } = await params;
@@ -106,19 +107,20 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       .returning({ id: notebooks.id });
 
     if (!deleted) {
-      return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
+      return NextResponse.json({ error: BACKEND_MESSAGES.notebooks.notFound }, { status: 404 });
     }
 
     return NextResponse.json({ deleted: true, id: deleted.id });
   } catch (err: unknown) {
     const pgErr = err as { code?: string; cause?: { code?: string } };
-    if (pgErr.code === "23503" || pgErr.cause?.code === "23503") {
+    const code = pgErr.code ?? pgErr.cause?.code;
+    if (code === "23503" || code === "23001") {
       return NextResponse.json(
-        { error: "Cannot delete notebook while it still contains notes or sub-notebooks" },
+        { error: BACKEND_MESSAGES.notebooks.deleteRestricted },
         { status: 409 }
       );
     }
     console.error("Delete notebook error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.internalServerError }, { status: 500 });
   }
 }

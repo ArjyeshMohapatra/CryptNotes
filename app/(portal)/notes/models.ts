@@ -1,0 +1,55 @@
+export type ApiNotebook = {
+  id: string;
+  userId: string;
+  parentId: string | null;
+  nameCiphertext: string;
+  nameNonce: string;
+  descriptionCiphertext: string | null;
+  descriptionNonce: string | null;
+  color: string | null;
+  icon: string | null;
+  isPinned: boolean;
+  position: number;
+  encryptionVersion: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DecryptedNotebook = {
+  id: string;
+  parentId: string | null;
+  name: string;
+  description: string | null;
+  isPinned: boolean;
+  position: number;
+  updatedAt: string;
+};
+
+export type ApiNote = {
+  id: string;
+  userId: string;
+  notebookId: string | null;
+  titleCiphertext: string;
+  titleNonce: string;
+  isFavorite: boolean;
+  isPinned: boolean;
+  isArchived: boolean;
+  position: number;
+  deletedAt: string | null;
+  encryptionVersion: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DecryptedNote = {
+  id: string;
+  notebookId: string | null;
+  title: string;
+  isFavorite: boolean;
+  isPinned: boolean;
+  isArchived: boolean;
+  position: number;
+  updatedAt: string;
+};
+
+export type NavView = "all" | "notebooks" | "favorites";
