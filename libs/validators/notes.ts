@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 
 export const createNotebookSchema = z
   .object({
@@ -15,11 +16,11 @@ export const createNotebookSchema = z
   })
   .refine(
     (d) => (d.nameCiphertext === undefined) === (d.nameNonce === undefined),
-    { message: "nameCiphertext and nameNonce must be updated together" }
+    { message: BACKEND_MESSAGES.validation.namePairRequired }
   )
   .refine(
     (d) => (d.descriptionCiphertext == null) === (d.descriptionNonce == null),
-    { message: "descriptionCiphertext and descriptionNonce must both be set or both be null" }
+    { message: BACKEND_MESSAGES.validation.descriptionPairRequired }
   );
 
 export const updateNotebookSchema = z
@@ -37,13 +38,13 @@ export const updateNotebookSchema = z
   })
   .refine(
     (d) => (d.nameCiphertext === undefined) === (d.nameNonce === undefined),
-    { message: "nameCiphertext and nameNonce must be updated together" }
+    { message: BACKEND_MESSAGES.validation.namePairRequired }
   )
   .refine(
     (d) =>
       (d.descriptionCiphertext === undefined && d.descriptionNonce === undefined) ||
       (d.descriptionCiphertext == null) === (d.descriptionNonce == null),
-    { message: "descriptionCiphertext and descriptionNonce must both be set or both be null" }
+    { message: BACKEND_MESSAGES.validation.descriptionPairRequired }
   );
 
 export const createNoteSchema = z.object({
@@ -58,7 +59,7 @@ export const createNoteSchema = z.object({
 })
 .refine(
   (d) => (d.titleCiphertext === undefined) === (d.titleNonce === undefined),
-  { message: "titleCiphertext and titleNonce must be updated together" }
+  { message: BACKEND_MESSAGES.validation.titlePairRequired }
 );
 
 export const updateNoteSchema = z.object({
@@ -74,5 +75,5 @@ export const updateNoteSchema = z.object({
 })
 .refine(
   (d) => (d.titleCiphertext === undefined) === (d.titleNonce === undefined),
-  { message: "titleCiphertext and titleNonce must be updated together" }
+  { message: BACKEND_MESSAGES.validation.titlePairRequired }
 );

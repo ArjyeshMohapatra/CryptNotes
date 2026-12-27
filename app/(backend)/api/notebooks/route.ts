@@ -5,11 +5,12 @@ import { notebooks } from "@/libs/schema";
 import { getSession } from "@/libs/session";
 import { createNotebookSchema } from "@/libs/validators/notes";
 import { serializeNotebook } from "@/libs/serializers";
+import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 
 export async function GET() {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.unauthorized }, { status: 401 });
   }
 
   const rows = await db
@@ -24,14 +25,14 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: BACKEND_MESSAGES.common.unauthorized }, { status: 401 });
   }
 
   const body = await req.json();
   const parsed = createNotebookSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.flatten() },
+      { error: BACKEND_MESSAGES.common.validationFailed, details: parsed.error.flatten() },
       { status: 400 }
     );
   }
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
 
     if (!parent) {
       return NextResponse.json(
-        { error: "Parent notebook not found" },
+        { error: BACKEND_MESSAGES.notebooks.parentNotFound },
         { status: 404 }
       );
     }
