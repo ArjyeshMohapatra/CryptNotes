@@ -11,6 +11,7 @@ import { IconRail } from "./IconRail";
 import { ListSidebar } from "./ListSidebar";
 import { EditorPane } from "./EditorPane";
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 export default function NotesPage() {
   const router = useRouter();
@@ -45,7 +46,7 @@ export default function NotesPage() {
     ]);
 
     if (!nbRes.ok || !notesRes.ok) {
-      throw new Error("Failed to load workspace data.");
+      throw new Error(PORTAL_MESSAGES.notes.errors.loadWorkspace);
     }
 
     const nbData = (await nbRes.json()) as { notebooks: ApiNotebook[] };
@@ -75,7 +76,7 @@ export default function NotesPage() {
       })
       .catch((err) => {
         if (!active) return;
-        setError( err instanceof Error ? err.message : "Failed to load workspace." );
+        setError( err instanceof Error ? err.message : PORTAL_MESSAGES.notes.errors.loadWorkspace );
       })
       .finally(() => {
         if (active) setLoadingWorkspace(false);
@@ -156,7 +157,7 @@ export default function NotesPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to create notebook.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.createNotebook);
         return false;
       }
 
@@ -164,7 +165,7 @@ export default function NotesPage() {
       setNotebooks((prev) => sortNotebooks([...prev, decrypted]));
       return true;
     } catch {
-      setError("Failed to create notebook.");
+      setError(PORTAL_MESSAGES.notes.errors.createNotebook);
       return false;
     }
   }
@@ -188,7 +189,7 @@ export default function NotesPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to rename notebook.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.renameNotebook);
         return false;
       }
 
@@ -200,7 +201,7 @@ export default function NotesPage() {
       );
       return true;
     } catch {
-      setError("Failed to rename notebook.");
+      setError(PORTAL_MESSAGES.notes.errors.renameNotebook);
       return false;
     }
   }
@@ -215,7 +216,7 @@ export default function NotesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to update notebook.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.updateNotebook);
         return;
       }
       setNotebooks((prev) =>
@@ -226,7 +227,7 @@ export default function NotesPage() {
         )
       );
     } catch {
-      setError("Failed to update notebook.");
+      setError(PORTAL_MESSAGES.notes.errors.updateNotebook);
     }
   }
 
@@ -241,12 +242,12 @@ export default function NotesPage() {
       const data = await res.json();
 
       if (res.status === 409) {
-        setError( data.error || "Cannot delete notebook while it still contains notes or sub-notebooks." );
+        setError( data.error || PORTAL_MESSAGES.notes.errors.deleteNotebookRestricted );
         return;
       }
 
       if (!res.ok) {
-        setError(data.error || "Failed to delete notebook.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.deleteNotebook);
         return;
       }
 
@@ -255,7 +256,7 @@ export default function NotesPage() {
         setSelectedNotebookId(null);
       }
     } catch {
-      setError("Failed to delete notebook.");
+      setError(PORTAL_MESSAGES.notes.errors.deleteNotebook);
     }
   }
 
@@ -266,7 +267,7 @@ export default function NotesPage() {
     setError(null);
 
     try {
-      const encTitle = await encryptText("Untitled Note", masterKey);
+      const encTitle = await encryptText(PORTAL_MESSAGES.notes.defaults.untitledNote, masterKey);
       const targetNotebookId = navView === "notebooks" ? selectedNotebookId : null;
 
       const res = await fetch("/api/notes", {
@@ -281,7 +282,7 @@ export default function NotesPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to create note.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.createNote);
         return;
       }
 
@@ -289,7 +290,7 @@ export default function NotesPage() {
       setNotes((prev) => sortNotes([decrypted, ...prev]));
       selectNote(decrypted);
     } catch {
-      setError("Failed to create note.");
+      setError(PORTAL_MESSAGES.notes.errors.createNote);
     } finally {
       setCreatingNote(false);
     }
@@ -316,7 +317,7 @@ export default function NotesPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to rename note.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.renameNote);
         return false;
       }
 
@@ -329,7 +330,7 @@ export default function NotesPage() {
       }
       return true;
     } catch {
-      setError("Failed to rename note.");
+      setError(PORTAL_MESSAGES.notes.errors.renameNote);
       return false;
     } finally {
       setSavingTitle(false);
@@ -346,14 +347,14 @@ export default function NotesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to move note.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.moveNote);
         return;
       }
       setNotes((prev) =>
         prev.map((n) => (n.id === noteId ? { ...n, notebookId } : n))
       );
     } catch {
-      setError("Failed to move note.");
+      setError(PORTAL_MESSAGES.notes.errors.moveNote);
     }
   }
 
@@ -367,14 +368,14 @@ export default function NotesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to update note.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.updateNote);
         return;
       }
       setNotes((prev) =>
         sortNotes(prev.map((n) => (n.id === note.id ? { ...n, ...patch } : n)))
       );
     } catch {
-      setError("Failed to update note.");
+      setError(PORTAL_MESSAGES.notes.errors.updateNote);
     }
   }
 
@@ -392,7 +393,7 @@ export default function NotesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to delete note.");
+        setError(data.error || PORTAL_MESSAGES.notes.errors.deleteNote);
         return;
       }
       setNotes((prev) => prev.filter((n) => n.id !== note.id));
@@ -400,7 +401,7 @@ export default function NotesPage() {
         selectNote(null);
       }
     } catch {
-      setError("Failed to delete note.");
+      setError(PORTAL_MESSAGES.notes.errors.deleteNote);
     }
   }
 
@@ -432,7 +433,7 @@ export default function NotesPage() {
       <main className="flex min-h-screen items-center justify-center bg-[#35384a] text-[#d8dce9]">
         <div className="flex items-center gap-2.5 text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Unlocking workspace...
+          {PORTAL_MESSAGES.notes.session.restoring}
         </div>
       </main>
     );
@@ -446,16 +447,18 @@ export default function NotesPage() {
             <Lock className="h-4 w-4 text-[#c4c8d9]" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold text-white">You are logged out</h1>
+            <h1 className="text-lg font-semibold text-white">
+              {PORTAL_MESSAGES.notes.session.loggedOutTitle}
+            </h1>
             <p className="text-sm text-[#b7bccf]">
-              Log in to unlock your local encryption key.
+              {PORTAL_MESSAGES.notes.session.loggedOutDescription}
             </p>
           </div>
           <button
             onClick={() => router.replace("/auth/login")}
             className="w-full rounded-lg bg-[#eef0f7] px-4 py-2.5 text-sm font-medium text-[#262936] transition hover:bg-white cursor-pointer"
           >
-            Go to Login
+            {PORTAL_MESSAGES.notes.session.goToLogin}
           </button>
         </div>
       </main>
@@ -514,18 +517,22 @@ export default function NotesPage() {
         open={pendingDelete !== null}
         title={
           pendingDelete?.kind === "notebook"
-            ? "Delete notebook?"
-            : "Delete note?"
+            ? PORTAL_MESSAGES.notes.confirmDelete.notebookTitle
+            : PORTAL_MESSAGES.notes.confirmDelete.noteTitle
         }
         message={
           pendingDelete?.kind === "notebook"
-            ? `Are you sure you want to delete "${pendingDelete.item.name}"? Notebooks containing notes or sub-notebooks cannot be deleted.`
+            ? PORTAL_MESSAGES.notes.confirmDelete.notebookMessage(
+                pendingDelete.item.name
+              )
             : pendingDelete
-              ? `Are you sure you want to delete "${pendingDelete.item.title}"?`
+              ? PORTAL_MESSAGES.notes.confirmDelete.noteMessage(
+                  pendingDelete.item.title
+                )
               : ""
         }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={PORTAL_MESSAGES.notes.confirmDelete.confirmLabel}
+        cancelLabel={PORTAL_MESSAGES.notes.confirmDelete.cancelLabel}
         variant="danger"
         loading={confirmLoading}
         onConfirm={handleConfirmDelete}

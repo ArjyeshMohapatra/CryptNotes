@@ -1,4 +1,5 @@
 import { decryptText } from "@/libs/crypto-client";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 import type { ApiNote, ApiNotebook, DecryptedNote, DecryptedNotebook } from "./models";
 
 export function sortNotebooks(list: DecryptedNotebook[]): DecryptedNotebook[] {
@@ -30,13 +31,13 @@ export function formatRelativeTime(iso: string): string {
 }
 
 export async function decryptNotebookRow( row: ApiNotebook, masterKey: CryptoKey ): Promise<DecryptedNotebook> {
-  let name = "Untitled Notebook";
+  let name: string = PORTAL_MESSAGES.notes.defaults.untitledNotebook;
   let description: string | null = null;
 
   try {
     name = await decryptText({ ciphertext: row.nameCiphertext, nonce: row.nameNonce }, masterKey);
   } catch {
-    name = "[Unable to decrypt]";
+    name = PORTAL_MESSAGES.notes.defaults.unableToDecrypt;
   }
 
   if (row.descriptionCiphertext && row.descriptionNonce) {
@@ -51,12 +52,12 @@ export async function decryptNotebookRow( row: ApiNotebook, masterKey: CryptoKey
 }
 
 export async function decryptNoteRow( row: ApiNote, masterKey: CryptoKey ): Promise<DecryptedNote> {
-  let title = "Untitled Note";
+  let title: string = PORTAL_MESSAGES.notes.defaults.untitledNote;
 
   try {
     title = await decryptText({ ciphertext: row.titleCiphertext, nonce: row.titleNonce }, masterKey);
   } catch {
-    title = "[Unable to decrypt]";
+    title = PORTAL_MESSAGES.notes.defaults.unableToDecrypt;
   }
 
   return {

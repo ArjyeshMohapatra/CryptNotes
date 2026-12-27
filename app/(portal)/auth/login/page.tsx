@@ -6,6 +6,7 @@ import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { deriveAuthHash, unwrapMasterKey } from "@/libs/crypto-client";
 import { useCrypto } from "@/libs/crypto-context";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,7 +45,7 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Login failed");
+        setError(data.error || PORTAL_MESSAGES.auth.login.failed);
         return;
       }
 
@@ -53,7 +54,7 @@ export default function LoginPage() {
       router.replace("/notes");
     } catch (err) {
       console.error(err);
-      setError("Failed to unlock account. Check your credentials.");
+      setError(PORTAL_MESSAGES.auth.login.unlockFailed);
     } finally {
       setLoading(false);
     }
@@ -63,7 +64,7 @@ export default function LoginPage() {
     <div className="space-y-3">
       <header className="space-y-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-white">
-          Welcome back
+          {PORTAL_MESSAGES.auth.login.title}
         </h1>
       </header>
 
@@ -89,7 +90,7 @@ export default function LoginPage() {
             id="username"
             type="text"
             autoComplete="username"
-            placeholder="yourname"
+            placeholder={PORTAL_MESSAGES.auth.placeholders.username}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
@@ -108,7 +109,7 @@ export default function LoginPage() {
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="you@example.com"
+            placeholder={PORTAL_MESSAGES.auth.placeholders.email}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -128,7 +129,7 @@ export default function LoginPage() {
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              placeholder="Enter your password"
+              placeholder={PORTAL_MESSAGES.auth.placeholders.currentPassword}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -138,7 +139,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? PORTAL_MESSAGES.common.hidePassword : PORTAL_MESSAGES.common.showPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#9ca3bc] transition hover:text-white cursor-pointer"
             >
               {showPassword ? (
@@ -158,21 +159,21 @@ export default function LoginPage() {
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Unlocking...
+              {PORTAL_MESSAGES.auth.login.loading}
             </>
           ) : (
-            "Log in"
+            PORTAL_MESSAGES.auth.login.submit
           )}
         </button>
       </form>
 
       <p className="text-center text-sm text-[#b7bccf]">
-        New to CryptNotes?{" "}
+        {PORTAL_MESSAGES.auth.login.switchPrompt}{" "}
         <Link
           href="/auth/signup"
           className="font-medium text-white underline-offset-4 hover:underline"
         >
-          Create an account
+          {PORTAL_MESSAGES.auth.login.switchLink}
         </Link>
       </p>
     </div>

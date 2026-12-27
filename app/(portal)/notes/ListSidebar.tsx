@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { BookMarked, Check, Loader2, Pencil, Pin, Plus, Search, Star, Trash2, X } from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook, NavView } from "./models";
 import { formatRelativeTime } from "./utils";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 type ListSidebarProps = {
   navView: NavView;
@@ -156,7 +157,7 @@ export function ListSidebar({
               <button
                 type="button"
                 onClick={() => onPatchNoteFlags(note, { isPinned: !note.isPinned })}
-                title={note.isPinned ? "Unpin" : "Pin"}
+                title={note.isPinned ? PORTAL_MESSAGES.common.unpin : PORTAL_MESSAGES.common.pin}
                 className={`rounded p-1 hover:bg-white/10 cursor-pointer ${
                   note.isPinned ? "text-[#a5b0e3]" : "text-[#9ca3bc] hover:text-white" }`}>
                 <Pin className="h-3 w-3" />
@@ -164,7 +165,7 @@ export function ListSidebar({
               <button
                 type="button"
                 onClick={() => onPatchNoteFlags(note, { isFavorite: !note.isFavorite })}
-                title={note.isFavorite ? "Unfavorite" : "Favorite"}
+                title={note.isFavorite ? PORTAL_MESSAGES.common.unfavorite : PORTAL_MESSAGES.common.favorite}
                 className={`rounded p-1 hover:bg-white/10 cursor-pointer ${
                   note.isFavorite ? "text-[#a5b0e3]" : "text-[#9ca3bc] hover:text-white" }`}>
                 <Star className={`h-3 w-3 ${ note.isFavorite ? "fill-[#a5b0e3]" : "" }`}/>
@@ -175,7 +176,7 @@ export function ListSidebar({
                   setEditingNoteId(note.id);
                   setEditingNoteTitle(note.title);
                 }}
-                title="Rename"
+                title={PORTAL_MESSAGES.common.rename}
                 className="rounded p-1 text-[#9ca3bc] hover:bg-white/10 hover:text-white cursor-pointer"
               >
                 <Pencil className="h-3 w-3" />
@@ -183,7 +184,7 @@ export function ListSidebar({
               <button
                 type="button"
                 onClick={() => onSoftDeleteNote(note)}
-                title="Delete"
+                title={PORTAL_MESSAGES.common.delete}
                 className="rounded p-1 text-[#9ca3bc] hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
               >
                 <Trash2 className="h-3 w-3" />
@@ -207,8 +208,8 @@ export function ListSidebar({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={
               navView === "notebooks" && !selectedNotebook
-                ? "Search notebooks"
-                : "Search Notes"
+                ? PORTAL_MESSAGES.notes.search.notebooks
+                : PORTAL_MESSAGES.notes.search.notes
             }
             className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-[#8f96b0] outline-none"
           />
@@ -229,12 +230,12 @@ export function ListSidebar({
         {loadingWorkspace ? (
           <div className="flex items-center gap-2 px-3 py-4 text-xs text-[#9ca3bc]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Decrypting...
+            {PORTAL_MESSAGES.common.decrypting}
           </div>
         ) : navView === "notebooks" && !selectedNotebook ? (
           <div>
             <div className="flex items-center justify-between px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#a5b0e3]">
-              <span>Notebooks</span>
+              <span>{PORTAL_MESSAGES.notes.sections.notebooks}</span>
               <button
                 type="button"
                 onClick={() => setShowNewNotebook((prev) => !prev)}
@@ -275,14 +276,16 @@ export function ListSidebar({
                   disabled={creatingNotebook}
                   className="w-full rounded bg-[#a5b0e3] py-1 text-xs font-medium text-[#1e202e] transition hover:bg-[#b8c1ec] disabled:opacity-60 cursor-pointer"
                 >
-                  {creatingNotebook ? "Creating..." : "Create"}
+                  {creatingNotebook
+                    ? PORTAL_MESSAGES.common.creating
+                    : PORTAL_MESSAGES.common.create}
                 </button>
               </form>
             )}
 
             {notebooks.length === 0 ? (
               <p className="px-3 py-4 text-xs text-[#8f96b0]">
-                No notebooks yet.
+                {PORTAL_MESSAGES.notes.empty.noNotebooks}
               </p>
             ) : (
               <ul>
@@ -350,7 +353,7 @@ export function ListSidebar({
                             <button
                               type="button"
                               onClick={() => onTogglePinNotebook(nb)}
-                              title={nb.isPinned ? "Unpin" : "Pin"}
+                              title={nb.isPinned ? PORTAL_MESSAGES.common.unpin : PORTAL_MESSAGES.common.pin}
                               className={`rounded p-1 hover:bg-white/10 cursor-pointer ${
                                 nb.isPinned
                                   ? "text-[#a5b0e3]"
@@ -365,7 +368,7 @@ export function ListSidebar({
                                 setEditingNotebookId(nb.id);
                                 setEditingNotebookName(nb.name);
                               }}
-                              title="Rename"
+                              title={PORTAL_MESSAGES.common.rename}
                               className="rounded p-1 text-[#9ca3bc] hover:bg-white/10 hover:text-white cursor-pointer"
                             >
                               <Pencil className="h-3 w-3" />
@@ -373,7 +376,7 @@ export function ListSidebar({
                             <button
                               type="button"
                               onClick={() => onDeleteNotebook(nb)}
-                              title="Delete"
+                              title={PORTAL_MESSAGES.common.delete}
                               className="rounded p-1 text-[#9ca3bc] hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -395,14 +398,14 @@ export function ListSidebar({
                 onClick={() => onSelectNotebook(null)}
                 className="flex w-full items-center gap-1.5 border-b border-white/10 px-3 py-2 text-xs text-[#a5b0e3] hover:bg-white/[0.03] cursor-pointer"
               >
-                ← All Notebooks
+                {PORTAL_MESSAGES.notes.sections.backToNotebooks}
               </button>
             )}
 
             {pinnedNotes.length > 0 && (
               <div>
                 <div className="px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-[#a5b0e3]">
-                  Pinned
+                  {PORTAL_MESSAGES.notes.sections.pinned}
                 </div>
                 <ul>{pinnedNotes.map(renderNoteRow)}</ul>
               </div>
@@ -411,14 +414,14 @@ export function ListSidebar({
             <div>
               <div className="px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-[#a5b0e3]">
                 {navView === "favorites"
-                  ? "Favorites"
+                  ? PORTAL_MESSAGES.notes.sections.favorites
                   : selectedNotebook
                     ? selectedNotebook.name
-                    : "Notes"}
+                    : PORTAL_MESSAGES.notes.sections.notes}
               </div>
               {regularNotes.length === 0 && pinnedNotes.length === 0 ? (
                 <p className="px-3 py-4 text-xs text-[#8f96b0]">
-                  No notes yet. Click + to create one.
+                  {PORTAL_MESSAGES.notes.empty.noNotes}
                 </p>
               ) : (
                 <ul>{regularNotes.map(renderNoteRow)}</ul>

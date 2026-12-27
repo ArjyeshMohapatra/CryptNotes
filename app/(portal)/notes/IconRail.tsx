@@ -2,6 +2,7 @@
 
 import { BookMarked, Home, Lock, LogOut, Star } from "lucide-react";
 import type { NavView } from "./models";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 type IconRailProps = {
   navView: NavView;
@@ -18,7 +19,7 @@ export function IconRail({ navView, username, onSelectView, onLogout }: IconRail
     >
       <div className="flex flex-col items-center gap-1">
         <div
-          title="CryptNotes"
+          title={PORTAL_MESSAGES.brand.name}
           className="mb-2 flex h-8 w-8 items-center justify-center rounded-md text-[#a5b0e3]"
         >
           <Lock className="h-4 w-4" strokeWidth={2} />
@@ -26,7 +27,7 @@ export function IconRail({ navView, username, onSelectView, onLogout }: IconRail
 
         <button
           type="button"
-          title="All Notes"
+          title={PORTAL_MESSAGES.notes.nav.allNotes}
           onClick={() => onSelectView("all")}
           className={`flex h-9 w-9 items-center justify-center rounded-md transition cursor-pointer ${
             navView === "all" ? "bg-[#44485d] text-white" : "text-[#9ca3bc] hover:bg-white/5 hover:text-white" }`}>
@@ -35,7 +36,7 @@ export function IconRail({ navView, username, onSelectView, onLogout }: IconRail
 
         <button
           type="button"
-          title="Notebooks"
+          title={PORTAL_MESSAGES.notes.nav.notebooks}
           onClick={() => onSelectView("notebooks")}
           className={`flex h-9 w-9 items-center justify-center rounded-md transition cursor-pointer ${
             navView === "notebooks" ? "bg-[#44485d] text-white" : "text-[#9ca3bc] hover:bg-white/5 hover:text-white" }`}>
@@ -44,7 +45,7 @@ export function IconRail({ navView, username, onSelectView, onLogout }: IconRail
 
         <button
           type="button"
-          title="Favorites"
+          title={PORTAL_MESSAGES.notes.nav.favorites}
           onClick={() => onSelectView("favorites")}
           className={`flex h-9 w-9 items-center justify-center rounded-md transition cursor-pointer ${
             navView === "favorites" ? "bg-[#44485d] text-white" : "text-[#9ca3bc] hover:bg-white/5 hover:text-white" }`}>
@@ -72,8 +73,8 @@ export function IconRail({ navView, username, onSelectView, onLogout }: IconRail
 
         <button
           type="button"
-          title="Logout"
-          aria-label="Logout"
+          title={PORTAL_MESSAGES.notes.nav.logout}
+          aria-label={PORTAL_MESSAGES.notes.nav.logout}
           onClick={onLogout}
           className="flex h-9 w-9 items-center justify-center rounded-md text-[#9ca3bc] transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
         >

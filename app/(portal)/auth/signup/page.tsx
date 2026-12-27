@@ -9,6 +9,7 @@ import {
   deriveAuthHash,
 } from "@/libs/crypto-client";
 import { useCrypto } from "@/libs/crypto-context";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -58,7 +59,7 @@ export default function SignupPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Signup failed");
+        setError(data.error || PORTAL_MESSAGES.auth.signup.failed);
         return;
       }
 
@@ -66,7 +67,7 @@ export default function SignupPage() {
       router.replace("/notes");
     } catch (err) {
       console.error(err);
-      setError("Something went wrong during signup");
+      setError(PORTAL_MESSAGES.auth.signup.genericError);
     } finally {
       setLoading(false);
     }
@@ -76,7 +77,7 @@ export default function SignupPage() {
     <div className="space-y-3">
       <header className="space-y-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-white">
-          Create your account
+          {PORTAL_MESSAGES.auth.signup.title}
         </h1>
       </header>
 
@@ -102,7 +103,7 @@ export default function SignupPage() {
             id="username"
             type="text"
             autoComplete="username"
-            placeholder="yourname"
+            placeholder={PORTAL_MESSAGES.auth.placeholders.username}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
@@ -123,7 +124,7 @@ export default function SignupPage() {
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="you@example.com"
+            placeholder={PORTAL_MESSAGES.auth.placeholders.email}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -143,7 +144,7 @@ export default function SignupPage() {
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="At least 6 characters"
+              placeholder={PORTAL_MESSAGES.auth.placeholders.newPassword}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -153,7 +154,7 @@ export default function SignupPage() {
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? PORTAL_MESSAGES.common.hidePassword : PORTAL_MESSAGES.common.showPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#9ca3bc] transition hover:text-white cursor-pointer"
             >
               {showPassword ? (
@@ -173,21 +174,21 @@ export default function SignupPage() {
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Creating keys...
+              {PORTAL_MESSAGES.auth.signup.loading}
             </>
           ) : (
-            "Create account"
+            PORTAL_MESSAGES.auth.signup.submit
           )}
         </button>
       </form>
 
       <p className="text-center text-sm text-[#b7bccf]">
-        Already have an account?{" "}
+        {PORTAL_MESSAGES.auth.signup.switchPrompt}{" "}
         <Link
           href="/auth/login"
           className="font-medium text-white underline-offset-4 hover:underline"
         >
-          Log in
+          {PORTAL_MESSAGES.auth.signup.switchLink}
         </Link>
       </p>
     </div>

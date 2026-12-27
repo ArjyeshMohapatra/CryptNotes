@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Loader2, X } from "lucide-react";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 type ConfirmModalProps = {
   open: boolean;
@@ -19,8 +20,8 @@ export function ConfirmModal({
   open,
   title,
   message,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel = PORTAL_MESSAGES.common.confirm,
+  cancelLabel = PORTAL_MESSAGES.common.cancel,
   variant = "default",
   loading = false,
   onConfirm,

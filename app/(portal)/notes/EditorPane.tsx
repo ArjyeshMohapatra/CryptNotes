@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook } from "./models";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 type EditorPaneProps = {
   selectedNote: DecryptedNote | null;
@@ -160,7 +161,7 @@ export function EditorPane({
         <Link2 className="mx-1.5 h-3.5 w-3.5" />
         <Code className="mx-1.5 h-3.5 w-3.5" />
         <span className="ml-auto text-[11px] text-[#7f859e]">
-          Editor connects in Step 3
+          {PORTAL_MESSAGES.notes.empty.editorToolbarNote}
         </span>
       </div>
 
@@ -228,7 +229,7 @@ export function EditorPane({
                   }
                   className="rounded border border-white/10 bg-[#2c2f3e] px-2 py-1 text-xs text-[#d5d9e7] outline-none focus:border-[#a5b0e3]"
                 >
-                  <option value="">No notebook</option>
+                  <option value="">{PORTAL_MESSAGES.notes.defaults.noNotebook}</option>
                   {notebooks.map((nb) => (
                     <option key={nb.id} value={nb.id}>
                       {nb.name}
@@ -236,20 +237,17 @@ export function EditorPane({
                   ))}
                 </select>
               </label>
-              {savingTitle && <span className="text-[#a5b0e3]">Saving...</span>}
+              {savingTitle && <span className="text-[#a5b0e3]">{PORTAL_MESSAGES.common.saving}</span>}
             </div>
 
             <div className="pt-2 text-sm leading-relaxed text-[#7f859e]">
-              Start typing here once TipTap / Excalidraw is wired up in Step
-              3...
+              {PORTAL_MESSAGES.notes.empty.editorPlaceholder}
             </div>
           </div>
         ) : (
           <div className="mx-auto flex h-full max-w-md flex-col items-start justify-center space-y-3">
             <p className="text-sm text-[#9ca3bc]">
-              Select a note from the list, or click the{" "}
-              <span className="font-medium text-[#eef0f7]">+</span> button in
-              the top bar to start writing immediately.
+              {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
             </p>
             <button
               type="button"
@@ -258,7 +256,7 @@ export function EditorPane({
               className="inline-flex items-center gap-2 rounded-md bg-[#a5b0e3] px-3.5 py-2 text-xs font-medium text-[#1f2230] transition hover:bg-[#bbc4ee] disabled:opacity-60 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              New Note
+              {PORTAL_MESSAGES.notes.empty.newNote}
             </button>
           </div>
         )}
@@ -272,7 +270,7 @@ export function EditorPane({
             <>
               <span>
                 {notebooks.find((n) => n.id === selectedNote.notebookId)
-                  ?.name ?? "No notebook"}
+                  ?.name ?? PORTAL_MESSAGES.notes.defaults.noNotebook}
               </span>
               <span>{new Date(selectedNote.updatedAt).toLocaleString()}</span>
             </>

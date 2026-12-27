@@ -3,6 +3,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { clearMasterKey, loadMasterKey, saveMasterKey } from "@/libs/key-store";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 type AuthUser = {
   id: string;
@@ -153,13 +154,13 @@ export function CryptoProvider({ children }: { children: ReactNode; }) {
       });
 
       if (!response.ok) {
-        logoutError = new Error("Backend logout failed.");
+        logoutError = new Error(PORTAL_MESSAGES.notes.session.logoutFailed);
       }
     } catch (error) {
       logoutError =
         error instanceof Error
           ? error
-          : new Error("Backend logout failed.");
+          : new Error(PORTAL_MESSAGES.notes.session.logoutFailed);
     }
 
     if (logoutError) {
