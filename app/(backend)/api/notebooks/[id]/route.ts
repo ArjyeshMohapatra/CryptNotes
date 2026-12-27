@@ -112,7 +112,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json({ deleted: true, id: deleted.id });
   } catch (err: unknown) {
     const pgErr = err as { code?: string; cause?: { code?: string } };
-    if (pgErr.code === "23503" || pgErr.cause?.code === "23503") {
+    const code = pgErr.code ?? pgErr.cause?.code;
+    if (code === "23503" || code === "23001") {
       return NextResponse.json(
         { error: "Cannot delete notebook while it still contains notes or sub-notebooks" },
         { status: 409 }
