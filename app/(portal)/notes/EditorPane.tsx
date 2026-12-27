@@ -59,9 +59,9 @@ export function EditorPane({
   onSoftDeleteNote,
 }: EditorPaneProps) {
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-[#35384a]">
+    <main className="flex min-w-0 flex-1 flex-col bg-card">
       {/* Top Tab Bar */}
-      <header className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 bg-[#2c2f3e] px-2.5">
+      <header className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 bg-rail px-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -69,7 +69,7 @@ export function EditorPane({
             disabled={creatingNote}
             title="New note"
             aria-label="New note"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#a5b0e3] text-[#1f2230] transition hover:bg-[#bbc4ee] disabled:opacity-60 cursor-pointer"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
           >
             {creatingNote ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -79,14 +79,14 @@ export function EditorPane({
           </button>
 
           {selectedNote && (
-            <div className="flex h-8 max-w-[260px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-[#35384a] px-3 text-xs text-[#eef0f7]">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-[#a5b0e3]" />
+            <div className="flex h-8 max-w-[260px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-card px-3 text-xs text-btn-light">
+              <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
               <span className="truncate">{selectedNote.title}</span>
               <button
                 type="button"
                 onClick={onCloseNote}
                 aria-label="Close note tab"
-                className="text-[#8f96b0] hover:text-white cursor-pointer"
+                className="text-faint hover:text-white cursor-pointer"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -106,8 +106,8 @@ export function EditorPane({
               title={selectedNote.isPinned ? "Unpin note" : "Pin note"}
               className={`rounded p-1.5 transition cursor-pointer ${
                 selectedNote.isPinned
-                  ? "bg-white/10 text-[#a5b0e3]"
-                  : "text-[#9ca3bc] hover:bg-white/5 hover:text-white"
+                  ? "bg-white/10 text-accent"
+                  : "text-subtle hover:bg-white/5 hover:text-white"
               }`}
             >
               <Pin className="h-3.5 w-3.5" />
@@ -126,13 +126,13 @@ export function EditorPane({
               }
               className={`rounded p-1.5 transition cursor-pointer ${
                 selectedNote.isFavorite
-                  ? "bg-white/10 text-[#a5b0e3]"
-                  : "text-[#9ca3bc] hover:bg-white/5 hover:text-white"
+                  ? "bg-white/10 text-accent"
+                  : "text-subtle hover:bg-white/5 hover:text-white"
               }`}
             >
               <Star
                 className={`h-3.5 w-3.5 ${
-                  selectedNote.isFavorite ? "fill-[#a5b0e3]" : ""
+                  selectedNote.isFavorite ? "fill-accent" : ""
                 }`}
               />
             </button>
@@ -140,7 +140,7 @@ export function EditorPane({
               type="button"
               onClick={() => onSoftDeleteNote(selectedNote)}
               title="Delete note"
-              className="rounded p-1.5 text-[#9ca3bc] transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+              className="rounded p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -149,7 +149,7 @@ export function EditorPane({
       </header>
 
       {/* Quiet Formatting Toolbar (Step 3 TipTap hooks in here) */}
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-white/10 bg-[#35384a] px-4 text-[#7f859e]">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-white/10 bg-card px-4 text-dim">
         <Bold className="mx-1.5 h-3.5 w-3.5" />
         <Italic className="mx-1.5 h-3.5 w-3.5" />
         <Underline className="mx-1.5 h-3.5 w-3.5" />
@@ -160,7 +160,7 @@ export function EditorPane({
         <span className="mx-1.5 h-4 w-px bg-white/10" />
         <Link2 className="mx-1.5 h-3.5 w-3.5" />
         <Code className="mx-1.5 h-3.5 w-3.5" />
-        <span className="ml-auto text-[11px] text-[#7f859e]">
+        <span className="ml-auto text-[11px] text-dim">
           {PORTAL_MESSAGES.notes.empty.editorToolbarNote}
         </span>
       </div>
@@ -211,12 +211,12 @@ export function EditorPane({
                   }
                 }}
                 placeholder="Note title"
-                className="w-full bg-transparent text-[28px] font-semibold tracking-tight text-white placeholder:text-[#7f859e] outline-none"
+                className="w-full bg-transparent text-[28px] font-semibold tracking-tight text-white placeholder:text-dim outline-none"
               />
             </form>
 
             {/* Inline Notebook Assignment */}
-            <div className="flex items-center gap-3 text-xs text-[#9ca3bc]">
+            <div className="flex items-center gap-3 text-xs text-subtle">
               <label className="inline-flex items-center gap-1.5">
                 <FolderInput className="h-3.5 w-3.5" />
                 <select
@@ -227,7 +227,7 @@ export function EditorPane({
                       e.target.value ? e.target.value : null
                     )
                   }
-                  className="rounded border border-white/10 bg-[#2c2f3e] px-2 py-1 text-xs text-[#d5d9e7] outline-none focus:border-[#a5b0e3]"
+                  className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
                 >
                   <option value="">{PORTAL_MESSAGES.notes.defaults.noNotebook}</option>
                   {notebooks.map((nb) => (
@@ -237,23 +237,23 @@ export function EditorPane({
                   ))}
                 </select>
               </label>
-              {savingTitle && <span className="text-[#a5b0e3]">{PORTAL_MESSAGES.common.saving}</span>}
+              {savingTitle && <span className="text-accent">{PORTAL_MESSAGES.common.saving}</span>}
             </div>
 
-            <div className="pt-2 text-sm leading-relaxed text-[#7f859e]">
+            <div className="pt-2 text-sm leading-relaxed text-dim">
               {PORTAL_MESSAGES.notes.empty.editorPlaceholder}
             </div>
           </div>
         ) : (
           <div className="mx-auto flex h-full max-w-md flex-col items-start justify-center space-y-3">
-            <p className="text-sm text-[#9ca3bc]">
+            <p className="text-sm text-subtle">
               {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
             </p>
             <button
               type="button"
               onClick={onCreateNote}
               disabled={creatingNote}
-              className="inline-flex items-center gap-2 rounded-md bg-[#a5b0e3] px-3.5 py-2 text-xs font-medium text-[#1f2230] transition hover:bg-[#bbc4ee] disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               {PORTAL_MESSAGES.notes.empty.newNote}
@@ -263,7 +263,7 @@ export function EditorPane({
       </div>
 
       {/* Bottom Status Bar */}
-      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-white/10 bg-[#2c2f3e] px-3 text-[11px] text-[#8f96b0]">
+      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint">
         <div className="flex items-center gap-2.5" />
         <div className="flex items-center gap-3">
           {selectedNote && (

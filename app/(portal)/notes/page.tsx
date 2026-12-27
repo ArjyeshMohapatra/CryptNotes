@@ -430,7 +430,7 @@ export default function NotesPage() {
 
   if (isRestoring) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#35384a] text-[#d8dce9]">
+      <main className="flex min-h-screen items-center justify-center bg-card text-text-soft">
         <div className="flex items-center gap-2.5 text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           {PORTAL_MESSAGES.notes.session.restoring}
@@ -441,22 +441,22 @@ export default function NotesPage() {
 
   if (!isUnlocked || !user || !masterKey) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#44485d] p-6 text-[#f4f5f9]">
-        <div className="w-full max-w-sm space-y-4 rounded-xl border border-white/10 bg-[#35384a] p-8 text-center shadow-xl shadow-black/20">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-[#2b2e3d]">
-            <Lock className="h-4 w-4 text-[#c4c8d9]" />
+      <main className="flex min-h-screen items-center justify-center bg-bg p-6 text-foreground">
+        <div className="w-full max-w-sm space-y-4 rounded-xl border border-white/10 bg-card p-8 text-center shadow-xl shadow-black/20">
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-input">
+            <Lock className="h-4 w-4 text-text-secondary" />
           </div>
           <div className="space-y-1">
             <h1 className="text-lg font-semibold text-white">
               {PORTAL_MESSAGES.notes.session.loggedOutTitle}
             </h1>
-            <p className="text-sm text-[#b7bccf]">
+            <p className="text-sm text-muted">
               {PORTAL_MESSAGES.notes.session.loggedOutDescription}
             </p>
           </div>
           <button
             onClick={() => router.replace("/auth/login")}
-            className="w-full rounded-lg bg-[#eef0f7] px-4 py-2.5 text-sm font-medium text-[#262936] transition hover:bg-white cursor-pointer"
+            className="w-full rounded-lg bg-btn-light px-4 py-2.5 text-sm font-medium text-btn-ink transition hover:bg-white cursor-pointer"
           >
             {PORTAL_MESSAGES.notes.session.goToLogin}
           </button>
@@ -466,7 +466,7 @@ export default function NotesPage() {
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#35384a] text-[#f4f5f9] font-sans">
+    <div className="flex h-screen w-full overflow-hidden bg-card text-foreground font-sans">
       <IconRail
         navView={navView}
         username={user.username}

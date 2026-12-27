@@ -95,7 +95,7 @@ export default function SignupPage() {
         <div className="space-y-1.5">
           <label
             htmlFor="username"
-            className="block text-sm font-medium text-[#d8dce9]"
+            className="block text-sm font-medium text-text-soft"
           >
             Username
           </label>
@@ -109,14 +109,14 @@ export default function SignupPage() {
             required
             minLength={3}
             maxLength={50}
-            className="w-full rounded-lg border border-white/10 bg-[#2b2e3d] px-3.5 py-2.5 text-sm text-white placeholder:text-[#7f859e] outline-none transition focus:border-[#a5b0e3] focus:ring-2 focus:ring-[#a5b0e3]/20"
+            className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor="email"
-            className="block text-sm font-medium text-[#d8dce9]"
+            className="block text-sm font-medium text-text-soft"
           >
             Email
           </label>
@@ -128,14 +128,14 @@ export default function SignupPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-lg border border-white/10 bg-[#2b2e3d] px-3.5 py-2.5 text-sm text-white placeholder:text-[#7f859e] outline-none transition focus:border-[#a5b0e3] focus:ring-2 focus:ring-[#a5b0e3]/20"
+            className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor="password"
-            className="block text-sm font-medium text-[#d8dce9]"
+            className="block text-sm font-medium text-text-soft"
           >
             Password
           </label>
@@ -149,13 +149,13 @@ export default function SignupPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className="w-full rounded-lg border border-white/10 bg-[#2b2e3d] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-[#7f859e] outline-none transition focus:border-[#a5b0e3] focus:ring-2 focus:ring-[#a5b0e3]/20"
+              className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? PORTAL_MESSAGES.common.hidePassword : PORTAL_MESSAGES.common.showPassword}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#9ca3bc] transition hover:text-white cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-subtle transition hover:text-white cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" />
@@ -169,7 +169,7 @@ export default function SignupPage() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#eef0f7] px-4 py-2.5 text-sm font-medium text-[#262936] shadow-sm transition hover:bg-white active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
+          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-btn-light px-4 py-2.5 text-sm font-medium text-btn-ink shadow-sm transition hover:bg-white active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
         >
           {loading ? (
             <>
@@ -182,7 +182,7 @@ export default function SignupPage() {
         </button>
       </form>
 
-      <p className="text-center text-sm text-[#b7bccf]">
+      <p className="text-center text-sm text-muted">
         {PORTAL_MESSAGES.auth.signup.switchPrompt}{" "}
         <Link
           href="/auth/login"

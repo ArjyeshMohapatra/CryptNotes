@@ -45,7 +45,7 @@ export function ConfirmModal({
   const confirmClasses =
     variant === "danger"
       ? "bg-red-500/90 text-white hover:bg-red-500"
-      : "bg-[#a5b0e3] text-[#1f2230] hover:bg-[#bbc4ee]";
+      : "bg-accent text-btn-ink hover:bg-accent-hover";
 
   return (
     <div
@@ -60,7 +60,7 @@ export function ConfirmModal({
         aria-labelledby="confirm-modal-title"
         aria-describedby="confirm-modal-message"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-xl border border-white/10 bg-[#35384a] p-5 text-[#f4f5f9] shadow-2xl shadow-black/40"
+        className="w-full max-w-sm rounded-xl border border-white/10 bg-card p-5 text-foreground shadow-2xl shadow-black/40"
       >
         <div className="flex items-start justify-between gap-3">
           <h2
@@ -74,7 +74,7 @@ export function ConfirmModal({
             onClick={onCancel}
             disabled={loading}
             aria-label="Close dialog"
-            className="rounded p-1 text-[#9ca3bc] transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+            className="rounded p-1 text-subtle transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -82,7 +82,7 @@ export function ConfirmModal({
 
         <p
           id="confirm-modal-message"
-          className="mt-2 text-sm leading-relaxed text-[#b7bccf]"
+          className="mt-2 text-sm leading-relaxed text-muted"
         >
           {message}
         </p>
@@ -92,7 +92,7 @@ export function ConfirmModal({
             type="button"
             onClick={onCancel}
             disabled={loading}
-            className="rounded-lg border border-white/10 bg-[#2c2f3e] px-3.5 py-2 text-xs font-medium text-[#d8dce9] transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+            className="rounded-lg border border-white/10 bg-rail px-3.5 py-2 text-xs font-medium text-text-soft transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
           >
             {cancelLabel}
           </button>
