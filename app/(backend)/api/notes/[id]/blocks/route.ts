@@ -7,10 +7,7 @@ import { upsertNoteBlockSchema } from "@/libs/validators/notes";
 import { serializeNoteBlock } from "@/libs/serializers";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET( _req: Request, { params }: { params: Promise<{ id: string }> } ) {
   const session = await getSession();
   if (!session) {
     return NextResponse.json(
@@ -43,10 +40,7 @@ export async function GET(
   return NextResponse.json({ blocks: rows.map(serializeNoteBlock) });
 }
 
-export async function PUT(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT( req: Request, { params }: { params: Promise<{ id: string }> } ) {
   const session = await getSession();
   if (!session) {
     return NextResponse.json(

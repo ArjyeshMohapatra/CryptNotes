@@ -63,6 +63,8 @@ export const PORTAL_MESSAGES = {
       notebooks: "Notebooks",
       favorites: "Favorites",
       logout: "Logout",
+      expandSidebar: "Extend sidebar",
+      collapseSidebar: "Collapse sidebar",
     },
     search: {
       notes: "Search in Notes",

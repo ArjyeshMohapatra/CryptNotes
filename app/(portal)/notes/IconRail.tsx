@@ -1,17 +1,38 @@
 "use client";
 
-import { BookMarked, Home, Lock, LogOut, Star } from "lucide-react";
+import {
+  BookMarked,
+  Home,
+  Lock,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Star,
+} from "lucide-react";
 import type { NavView } from "./models";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 type IconRailProps = {
   navView: NavView;
   username: string;
+  isSidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
   onSelectView: (view: NavView) => void;
   onLogout: () => void;
 };
 
-export function IconRail({ navView, username, onSelectView, onLogout }: IconRailProps) {
+export function IconRail({
+  navView,
+  username,
+  isSidebarCollapsed,
+  onToggleSidebar,
+  onSelectView,
+  onLogout,
+}: IconRailProps) {
+  const toggleLabel = isSidebarCollapsed
+    ? PORTAL_MESSAGES.notes.nav.expandSidebar
+    : PORTAL_MESSAGES.notes.nav.collapseSidebar;
+
   return (
     <nav
       aria-label="Workspace navigation"
@@ -20,10 +41,25 @@ export function IconRail({ navView, username, onSelectView, onLogout }: IconRail
       <div className="flex flex-col items-center gap-1">
         <div
           title={PORTAL_MESSAGES.brand.name}
-          className="mb-2 flex h-8 w-8 items-center justify-center rounded-md text-accent"
+          className="mb-1 flex h-8 w-8 items-center justify-center rounded-md text-accent"
         >
           <Lock className="h-4 w-4" strokeWidth={2} />
         </div>
+
+        <button
+          type="button"
+          title={toggleLabel}
+          aria-label={toggleLabel}
+          aria-expanded={!isSidebarCollapsed}
+          onClick={onToggleSidebar}
+          className="flex h-9 w-9 items-center justify-center rounded-md text-subtle transition hover:bg-white/5 hover:text-white cursor-pointer"
+        >
+          {isSidebarCollapsed ? (
+            <PanelLeftOpen className="h-4.5 w-4.5" strokeWidth={1.75} />
+          ) : (
+            <PanelLeftClose className="h-4.5 w-4.5" strokeWidth={1.75} />
+          )}
+        </button>
 
         <button
           type="button"

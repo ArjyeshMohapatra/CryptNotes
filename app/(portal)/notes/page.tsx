@@ -17,7 +17,7 @@ import type {
 } from "./models";
 import { decryptNoteRow, decryptNotebookRow, sortNotebooks, sortNotes } from "./utils";
 import { IconRail } from "./IconRail";
-import { ListSidebar } from "./ListSidebar";
+import { DEFAULT_SIDEBAR_WIDTH, ListSidebar } from "./ListSidebar";
 import { EditorPane } from "./EditorPane";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
@@ -27,6 +27,8 @@ export default function NotesPage() {
   const { user, masterKey, isUnlocked, isRestoring, logout } = useCrypto();
 
   const [navView, setNavView] = useState<NavView>("all");
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [notebooks, setNotebooks] = useState<DecryptedNotebook[]>([]);
@@ -611,11 +613,16 @@ export default function NotesPage() {
       <IconRail
         navView={navView}
         username={user.username}
+        isSidebarCollapsed={isSidebarCollapsed}
+        onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         onSelectView={handleSelectView}
         onLogout={handleLogout}
       />
 
       <ListSidebar
+        isCollapsed={isSidebarCollapsed}
+        width={sidebarWidth}
+        onWidthChange={setSidebarWidth}
         navView={navView}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}

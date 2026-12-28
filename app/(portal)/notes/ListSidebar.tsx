@@ -1,12 +1,18 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, type PointerEvent as ReactPointerEvent, useState } from "react";
 import { BookMarked, Check, Loader2, Pencil, Pin, Plus, Search, Star, Trash2, X } from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook, NavView } from "./models";
 import { formatRelativeTime } from "./utils";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
+export const DEFAULT_SIDEBAR_WIDTH = 256;
+export const MAX_SIDEBAR_WIDTH = 384;
+
 type ListSidebarProps = {
+  isCollapsed: boolean;
+  width: number;
+  onWidthChange: (width: number) => void;
   navView: NavView;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -29,6 +35,9 @@ type ListSidebarProps = {
 };
 
 export function ListSidebar({
+  isCollapsed,
+  width,
+  onWidthChange,
   navView,
   searchQuery,
   onSearchChange,
@@ -61,6 +70,7 @@ export function ListSidebar({
 
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteTitle, setEditingNoteTitle] = useState("");
+  const [isResizing, setIsResizing] = useState(false);
 
   async function handleNotebookSubmit(e: FormEvent) {
     e.preventDefault();
@@ -196,8 +206,53 @@ export function ListSidebar({
     );
   }
 
+  function clampWidth(nextWidth: number) {
+    return Math.min(MAX_SIDEBAR_WIDTH, Math.max(DEFAULT_SIDEBAR_WIDTH, nextWidth));
+  }
+
+  function handleEdgePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (isCollapsed || e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = width;
+    setIsResizing(true);
+
+    function onPointerMove(moveEvent: PointerEvent) {
+      const nextWidth = clampWidth(startWidth + (moveEvent.clientX - startX));
+      onWidthChange(nextWidth);
+    }
+
+    function cleanup() {
+      setIsResizing(false);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+    }
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
+  }
+
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-white/10 bg-sidebar">
+    <aside
+      aria-hidden={isCollapsed}
+      inert={isCollapsed}
+      style={{ width: isCollapsed ? 0 : width }}
+      className={`relative shrink-0 overflow-hidden bg-sidebar ${
+        isResizing
+          ? "transition-none select-none"
+          : "transition-[width,border-color] duration-300 ease-in-out"
+      } ${
+        isCollapsed
+          ? "border-r-0 border-transparent"
+          : "border-r border-white/10"
+      }`}
+    >
+      <div
+        className="flex h-full shrink-0 flex-col"
+        style={{ width }}
+      >
       {/* Search header */}
       <div className="flex h-11 shrink-0 items-center border-b border-white/10 px-2.5">
         <div className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-surface-deep px-2.5 py-1.5">
@@ -429,6 +484,38 @@ export function ListSidebar({
             </div>
           </div>
         )}
+      </div>
+      </div>
+
+      {/* Right-edge resize handler */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        aria-valuemin={DEFAULT_SIDEBAR_WIDTH}
+        aria-valuemax={MAX_SIDEBAR_WIDTH}
+        aria-valuenow={width}
+        title="Drag to resize sidebar"
+        tabIndex={isCollapsed ? -1 : 0}
+        onPointerDown={handleEdgePointerDown}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            onWidthChange(clampWidth(width + 16));
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            onWidthChange(clampWidth(width - 16));
+          }
+        }}
+        className={`group/handle absolute inset-y-0 right-0 z-20 flex w-2 cursor-col-resize items-center justify-center transition-colors hover:bg-accent/25 focus-visible:bg-accent/35 focus-visible:outline-none ${
+          isResizing ? "bg-accent/30" : ""
+        } ${isCollapsed ? "pointer-events-none" : ""}`}
+      >
+        <span
+          className={`h-8 w-0.5 rounded-full transition-colors group-hover/handle:bg-accent group-focus-visible/handle:bg-accent ${
+            isResizing ? "bg-accent" : "bg-transparent"
+          }`}
+        />
       </div>
     </aside>
   );
