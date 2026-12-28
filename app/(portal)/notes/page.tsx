@@ -15,7 +15,14 @@ import type {
   NavView,
   SaveStatus,
 } from "./models";
-import { decryptNoteRow, decryptNotebookRow, sortNotebooks, sortNotes } from "./utils";
+import {
+  DRAFT_NOTE_ID,
+  decryptNoteRow,
+  decryptNotebookRow,
+  isTipTapContentEmpty,
+  sortNotebooks,
+  sortNotes,
+} from "./utils";
 import { IconRail } from "./IconRail";
 import { DEFAULT_SIDEBAR_WIDTH, ListSidebar } from "./ListSidebar";
 import { EditorPane } from "./EditorPane";
@@ -36,13 +43,22 @@ export default function NotesPage() {
   const [selectedNotebookId, setSelectedNotebookId] = useState<string | null>(null);
   const [notes, setNotes] = useState<DecryptedNote[]>([]);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState<DecryptedNote | null>(null);
+  const draftNoteRef = useRef<DecryptedNote | null>(null);
+  const [editorSessionKey, setEditorSessionKey] = useState("none");
+  const skipNextContentLoadRef = useRef(false);
 
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [creatingNote, setCreatingNote] = useState(false);
+  const creatingNote = false;
   const [canvasTitle, setCanvasTitle] = useState("");
+  const canvasTitleRef = useRef(canvasTitle);
   const [savingTitle, setSavingTitle] = useState(false);
+
+  useEffect(() => {
+    canvasTitleRef.current = canvasTitle;
+  }, [canvasTitle]);
 
   const [loadingContent, setLoadingContent] = useState(false);
   const [noteContent, setNoteContent] = useState<JSONContent | null>(null);
@@ -105,7 +121,10 @@ export default function NotesPage() {
   }, [masterKey, loadWorkspace]);
 
   const selectedNotebook = notebooks.find((nb) => nb.id === selectedNotebookId) ?? null;
-  const selectedNote = notes.find((n) => n.id === selectedNoteId) ?? null;
+  const selectedNote =
+    selectedNoteId === DRAFT_NOTE_ID
+      ? draftNote
+      : (notes.find((n) => n.id === selectedNoteId) ?? null);
 
   const noteCountByNotebook = useMemo(() => {
     const map = new Map<string, number>();
@@ -140,7 +159,11 @@ export default function NotesPage() {
 
   // Load and decrypt the selected note's primary text block
   useEffect(() => {
-    if (!masterKey || !selectedNoteId) return;
+    if (!masterKey || !selectedNoteId || selectedNoteId === DRAFT_NOTE_ID) return;
+    if (skipNextContentLoadRef.current) {
+      skipNextContentLoadRef.current = false;
+      return;
+    }
     let active = true;
 
     Promise.resolve()
@@ -200,11 +223,18 @@ export default function NotesPage() {
   }, [masterKey, selectedNoteId]);
 
   function selectNote(note: DecryptedNote | null) {
+    if (note?.id !== DRAFT_NOTE_ID) {
+      setDraftNote(null);
+      draftNoteRef.current = null;
+    }
     setSelectedNoteId(note?.id ?? null);
     setCanvasTitle(note?.title ?? "");
     activeTextBlockIdRef.current = null;
     setNoteContent(null);
     setSaveStatus("idle");
+    setEditorSessionKey(
+      note ? (note.id === DRAFT_NOTE_ID ? `draft-${Date.now()}` : note.id) : "none"
+    );
   }
 
   function handleSelectView(view: NavView) {
@@ -341,46 +371,119 @@ export default function NotesPage() {
     }
   }
 
-  async function handleCreateNote() {
+  function handleCreateNote() {
     if (!masterKey) return;
+    if (selectedNoteId === DRAFT_NOTE_ID) return;
 
-    setCreatingNote(true);
     setError(null);
+    const now = new Date().toISOString();
+    const draft: DecryptedNote = {
+      id: DRAFT_NOTE_ID,
+      notebookId: navView === "notebooks" ? selectedNotebookId : null,
+      title: PORTAL_MESSAGES.notes.defaults.untitledNote,
+      isFavorite: false,
+      isPinned: false,
+      isArchived: false,
+      position: 0,
+      updatedAt: now,
+    };
 
-    try {
-      const encTitle = await encryptText(PORTAL_MESSAGES.notes.defaults.untitledNote, masterKey);
-      const targetNotebookId = navView === "notebooks" ? selectedNotebookId : null;
+    setDraftNote(draft);
+    draftNoteRef.current = draft;
+    selectNote(draft);
+  }
+
+  const persistDraft = useCallback(
+    async (
+      titleOverride?: string,
+      options?: { keepalive?: boolean }
+    ): Promise<DecryptedNote | null> => {
+      if (!masterKey) return null;
+      const currentDraft = draftNoteRef.current;
+      if (!currentDraft) return null;
+
+      const resolvedTitle =
+        titleOverride?.trim() ||
+        canvasTitleRef.current.trim() ||
+        PORTAL_MESSAGES.notes.defaults.untitledNote;
+
+      const encTitle = await encryptText(resolvedTitle, masterKey);
+      const body = JSON.stringify({
+        notebookId: currentDraft.notebookId,
+        titleCiphertext: encTitle.ciphertext,
+        titleNonce: encTitle.nonce,
+      });
 
       const res = await fetch("/api/notes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          notebookId: targetNotebookId,
-          titleCiphertext: encTitle.ciphertext,
-          titleNonce: encTitle.nonce,
-        }),
+        body,
+        keepalive: Boolean(options?.keepalive && body.length < 60000),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || PORTAL_MESSAGES.notes.errors.createNote);
-        return;
+        return null;
       }
 
-      const decrypted = await decryptNoteRow(data.note, masterKey);
+      let decrypted = await decryptNoteRow(data.note, masterKey);
+
+      if (currentDraft.isPinned || currentDraft.isFavorite) {
+        const patchRes = await fetch(`/api/notes/${decrypted.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            isPinned: currentDraft.isPinned,
+            isFavorite: currentDraft.isFavorite,
+          }),
+          keepalive: Boolean(options?.keepalive),
+        });
+        if (patchRes.ok) {
+          decrypted = {
+            ...decrypted,
+            isPinned: currentDraft.isPinned,
+            isFavorite: currentDraft.isFavorite,
+          };
+        }
+      }
+
+      draftNoteRef.current = null;
+      setDraftNote(null);
       setNotes((prev) => sortNotes([decrypted, ...prev]));
-      selectNote(decrypted);
-    } catch {
-      setError(PORTAL_MESSAGES.notes.errors.createNote);
-    } finally {
-      setCreatingNote(false);
-    }
-  }
+
+      if (selectedNoteId === DRAFT_NOTE_ID) {
+        skipNextContentLoadRef.current = true;
+        setSelectedNoteId(decrypted.id);
+        setCanvasTitle(decrypted.title);
+      }
+
+      return decrypted;
+    },
+    [masterKey, selectedNoteId]
+  );
 
   async function handleRenameNote( noteId: string, nextTitle: string ): Promise<boolean> {
     if (!masterKey) return false;
     const trimmedName = nextTitle.trim();
     if (!trimmedName) return false;
+
+    if (noteId === DRAFT_NOTE_ID) {
+      if (trimmedName === PORTAL_MESSAGES.notes.defaults.untitledNote) {
+        return false;
+      }
+      setSavingTitle(true);
+      setError(null);
+      try {
+        const created = await persistDraft(trimmedName);
+        return Boolean(created);
+      } catch {
+        setError(PORTAL_MESSAGES.notes.errors.createNote);
+        return false;
+      } finally {
+        setSavingTitle(false);
+      }
+    }
 
     setSavingTitle(true);
     setError(null);
@@ -425,12 +528,41 @@ export default function NotesPage() {
       options?: { keepalive?: boolean }
     ): Promise<boolean> => {
       if (!masterKey) return false;
-      setSaveStatus("saving");
+
+      let targetNoteId = noteId;
+      if (noteId === DRAFT_NOTE_ID) {
+        const currentTitle =
+          canvasTitleRef.current.trim() || PORTAL_MESSAGES.notes.defaults.untitledNote;
+        if (
+          isTipTapContentEmpty(jsonString) &&
+          currentTitle === PORTAL_MESSAGES.notes.defaults.untitledNote
+        ) {
+          setSaveStatus("idle");
+          return false;
+        }
+
+        setSaveStatus("saving");
+        try {
+          const created = await persistDraft(currentTitle, options);
+          if (!created) {
+            setSaveStatus("error");
+            return false;
+          }
+          targetNoteId = created.id;
+        } catch {
+          setSaveStatus("error");
+          setError(PORTAL_MESSAGES.notes.errors.createNote);
+          return false;
+        }
+      } else {
+        setSaveStatus("saving");
+      }
+
       try {
         const encrypted = await encryptText(jsonString, masterKey);
         const body = JSON.stringify({
           blockId:
-            selectedNoteId === noteId
+            selectedNoteId === targetNoteId
               ? (activeTextBlockIdRef.current ?? undefined)
               : undefined,
           type: "text",
@@ -440,7 +572,7 @@ export default function NotesPage() {
         });
 
         const res = await fetch(
-          `/api/notes/${encodeURIComponent(noteId)}/blocks`,
+          `/api/notes/${encodeURIComponent(targetNoteId)}/blocks`,
           {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -456,7 +588,7 @@ export default function NotesPage() {
           return false;
         }
 
-        if (selectedNoteId === noteId && data.block?.id) {
+        if (selectedNoteId === targetNoteId && data.block?.id) {
           activeTextBlockIdRef.current = data.block.id;
         }
 
@@ -464,7 +596,7 @@ export default function NotesPage() {
           setNotes((prev) =>
             sortNotes(
               prev.map((n) =>
-                n.id === noteId ? { ...n, updatedAt: data.noteUpdatedAt } : n
+                n.id === targetNoteId ? { ...n, updatedAt: data.noteUpdatedAt } : n
               )
             )
           );
@@ -478,10 +610,18 @@ export default function NotesPage() {
         return false;
       }
     },
-    [masterKey, selectedNoteId]
+    [masterKey, persistDraft, selectedNoteId]
   );
 
   async function handleMoveNote(noteId: string, notebookId: string | null) {
+    if (noteId === DRAFT_NOTE_ID) {
+      setDraftNote((prev) => {
+        const updated = prev ? { ...prev, notebookId } : null;
+        draftNoteRef.current = updated;
+        return updated;
+      });
+      return;
+    }
     setError(null);
     try {
       const res = await fetch(`/api/notes/${noteId}`, {
@@ -503,6 +643,14 @@ export default function NotesPage() {
   }
 
   async function handlePatchNoteFlags( note: DecryptedNote, patch: { isPinned?: boolean; isFavorite?: boolean } ) {
+    if (note.id === DRAFT_NOTE_ID) {
+      setDraftNote((prev) => {
+        const updated = prev ? { ...prev, ...patch } : null;
+        draftNoteRef.current = updated;
+        return updated;
+      });
+      return;
+    }
     setError(null);
     try {
       const res = await fetch(`/api/notes/${note.id}`, {
@@ -524,6 +672,10 @@ export default function NotesPage() {
   }
 
   function requestSoftDeleteNote(note: DecryptedNote) {
+    if (note.id === DRAFT_NOTE_ID) {
+      selectNote(null);
+      return;
+    }
     setPendingDelete({ kind: "note", item: note });
   }
 
@@ -652,6 +804,7 @@ export default function NotesPage() {
       />
 
       <EditorPane
+        editorKey={editorSessionKey}
         selectedNote={selectedNote}
         notebooks={notebooks}
         canvasTitle={canvasTitle}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
@@ -16,10 +16,12 @@ import {
   X,
 } from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook, SaveStatus } from "./models";
+import { DRAFT_NOTE_ID, isTipTapContentEmpty } from "./utils";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 import { NoteEditor } from "./NoteEditor";
 
 type EditorPaneProps = {
+  editorKey: string;
   selectedNote: DecryptedNote | null;
   notebooks: DecryptedNotebook[];
   canvasTitle: string;
@@ -49,6 +51,7 @@ type EditorPaneProps = {
 };
 
 export function EditorPane({
+  editorKey,
   selectedNote,
   notebooks,
   canvasTitle,
@@ -70,14 +73,37 @@ export function EditorPane({
   onSoftDeleteNote,
 }: EditorPaneProps) {
   const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
+  const canvasTitleRef = useRef(canvasTitle);
   const latestContentRef = useRef<string | null>(null);
   const isDirtyRef = useRef(false);
+  const [bodyContentState, setBodyContentState] = useState({
+    key: editorKey,
+    hasContent: false,
+  });
+  const hasBodyContent =
+    bodyContentState.key === editorKey && bodyContentState.hasContent;
+
+  useEffect(() => {
+    canvasTitleRef.current = canvasTitle;
+  }, [canvasTitle]);
 
   const flushSave = useCallback(
     (options?: { keepalive?: boolean }) => {
       const noteId = activeNoteIdRef.current;
       const content = latestContentRef.current;
       if (!noteId || !content || !isDirtyRef.current) return;
+
+      const currentTitle =
+        canvasTitleRef.current.trim() || PORTAL_MESSAGES.notes.defaults.untitledNote;
+      if (
+        noteId === DRAFT_NOTE_ID &&
+        isTipTapContentEmpty(content) &&
+        currentTitle === PORTAL_MESSAGES.notes.defaults.untitledNote
+      ) {
+        isDirtyRef.current = false;
+        onSaveStatusChange("idle");
+        return;
+      }
 
       isDirtyRef.current = false;
       onSaveContent(noteId, content, options).then((ok) => {
@@ -87,19 +113,22 @@ export function EditorPane({
         }
       });
     },
-    [onSaveContent]
+    [onSaveContent, onSaveStatusChange]
   );
 
-  // When switching notes or unmounting, flush any unsaved changes for the previous note.
+  // When switching between distinct notes or unmounting, flush unsaved changes.
   useEffect(() => {
     activeNoteIdRef.current = selectedNote?.id ?? null;
+  }, [selectedNote?.id]);
+
+  useEffect(() => {
     latestContentRef.current = null;
     isDirtyRef.current = false;
 
     return () => {
       flushSave({ keepalive: true });
     };
-  }, [selectedNote?.id, flushSave]);
+  }, [editorKey, flushSave]);
 
   // Intercept Ctrl+S / Cmd+S and flush on tab switch, window blur, or close.
   useEffect(() => {
@@ -149,11 +178,34 @@ export function EditorPane({
   function handleContentChange(jsonString: string) {
     if (!selectedNote) return;
     latestContentRef.current = jsonString;
+    const isEmpty = isTipTapContentEmpty(jsonString);
+    setBodyContentState({ key: editorKey, hasContent: !isEmpty });
+
+    const currentTitle =
+      canvasTitleRef.current.trim() || PORTAL_MESSAGES.notes.defaults.untitledNote;
+    if (
+      selectedNote.id === DRAFT_NOTE_ID &&
+      isEmpty &&
+      currentTitle === PORTAL_MESSAGES.notes.defaults.untitledNote
+    ) {
+      if (isDirtyRef.current) {
+        isDirtyRef.current = false;
+        onSaveStatusChange("idle");
+      }
+      return;
+    }
+
     if (!isDirtyRef.current) {
       isDirtyRef.current = true;
       onSaveStatusChange("dirty");
     }
   }
+
+  const isEmptyUntitledDraft =
+    selectedNote?.id === DRAFT_NOTE_ID &&
+    !hasBodyContent &&
+    (canvasTitle.trim() || PORTAL_MESSAGES.notes.defaults.untitledNote) ===
+      PORTAL_MESSAGES.notes.defaults.untitledNote;
 
   const statusLabel =
     saveStatus === "dirty"
@@ -223,10 +275,14 @@ export function EditorPane({
             <button
               type="button"
               onClick={() => flushSave()}
-              disabled={saveStatus === "saving"}
-              title="Save (Ctrl+S)"
+              disabled={saveStatus === "saving" || isEmptyUntitledDraft}
+              title={
+                isEmptyUntitledDraft
+                  ? "Add a title or content first"
+                  : "Save (Ctrl+S)"
+              }
               aria-label="Save note"
-              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-50 ${
+              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                 saveStatus === "dirty"
                   ? "bg-white/10 text-amber-300"
                   : "text-subtle hover:bg-white/5 hover:text-white"
@@ -236,17 +292,20 @@ export function EditorPane({
             </button>
             <button
               type="button"
+              disabled={isEmptyUntitledDraft}
               onClick={() =>
                 onPatchNoteFlags(selectedNote, {
                   isPinned: !selectedNote.isPinned,
                 })
               }
               title={
-                selectedNote.isPinned
-                  ? PORTAL_MESSAGES.common.unpin
-                  : PORTAL_MESSAGES.common.pin
+                isEmptyUntitledDraft
+                  ? "Add a title or content first"
+                  : selectedNote.isPinned
+                    ? PORTAL_MESSAGES.common.unpin
+                    : PORTAL_MESSAGES.common.pin
               }
-              className={`rounded p-1.5 transition cursor-pointer ${
+              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                 selectedNote.isPinned
                   ? "bg-white/10 text-accent"
                   : "text-subtle hover:bg-white/5 hover:text-white"
@@ -256,17 +315,20 @@ export function EditorPane({
             </button>
             <button
               type="button"
+              disabled={isEmptyUntitledDraft}
               onClick={() =>
                 onPatchNoteFlags(selectedNote, {
                   isFavorite: !selectedNote.isFavorite,
                 })
               }
               title={
-                selectedNote.isFavorite
-                  ? PORTAL_MESSAGES.common.unfavorite
-                  : PORTAL_MESSAGES.common.favorite
+                isEmptyUntitledDraft
+                  ? "Add a title or content first"
+                  : selectedNote.isFavorite
+                    ? PORTAL_MESSAGES.common.unfavorite
+                    : PORTAL_MESSAGES.common.favorite
               }
-              className={`rounded p-1.5 transition cursor-pointer ${
+              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                 selectedNote.isFavorite
                   ? "bg-white/10 text-accent"
                   : "text-subtle hover:bg-white/5 hover:text-white"
@@ -319,7 +381,7 @@ export function EditorPane({
           </div>
         ) : (
           <NoteEditor
-            key={selectedNote.id}
+            key={editorKey}
             initialContent={noteContent}
             onChange={handleContentChange}
             header={
