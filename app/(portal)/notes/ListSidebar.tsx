@@ -1,7 +1,24 @@
 "use client";
 
-import { FormEvent, type PointerEvent as ReactPointerEvent, useState } from "react";
-import { BookMarked, Check, Loader2, Pencil, Pin, Plus, Search, Star, Trash2, X } from "lucide-react";
+import {
+  type CSSProperties,
+  FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  useState,
+} from "react";
+import {
+  BookMarked,
+  Check,
+  Loader2,
+  Menu,
+  Pencil,
+  Pin,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook, NavView } from "./models";
 import { formatRelativeTime } from "./utils";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
@@ -11,6 +28,10 @@ export const MAX_SIDEBAR_WIDTH = 384;
 
 type ListSidebarProps = {
   isCollapsed: boolean;
+  hasSelectedNote: boolean;
+  creatingNote: boolean;
+  onCreateNote: () => void;
+  onOpenMobileMenu: () => void;
   width: number;
   onWidthChange: (width: number) => void;
   navView: NavView;
@@ -36,6 +57,10 @@ type ListSidebarProps = {
 
 export function ListSidebar({
   isCollapsed,
+  hasSelectedNote,
+  creatingNote,
+  onCreateNote,
+  onOpenMobileMenu,
   width,
   onWidthChange,
   navView,
@@ -236,25 +261,27 @@ export function ListSidebar({
 
   return (
     <aside
-      aria-hidden={isCollapsed}
-      inert={isCollapsed}
-      style={{ width: isCollapsed ? 0 : width }}
-      className={`relative shrink-0 overflow-hidden bg-sidebar ${
+      style={
+        {
+          "--sidebar-width": isCollapsed ? "0px" : `${width}px`,
+          "--inner-width": `${width}px`,
+        } as CSSProperties
+      }
+      className={`relative h-full shrink-0 overflow-hidden bg-sidebar ${
+        hasSelectedNote ? "hidden md:block" : "block"
+      } w-full md:w-[var(--sidebar-width)] ${
         isResizing
           ? "transition-none select-none"
-          : "transition-[width,border-color] duration-300 ease-in-out"
+          : "md:transition-[width,border-color] md:duration-300 md:ease-in-out"
       } ${
         isCollapsed
-          ? "border-r-0 border-transparent"
-          : "border-r border-white/10"
+          ? "md:border-r-0 md:border-transparent"
+          : "md:border-r md:border-white/10"
       }`}
     >
-      <div
-        className="flex h-full shrink-0 flex-col"
-        style={{ width }}
-      >
-      {/* Search header */}
-      <div className="flex h-11 shrink-0 items-center border-b border-white/10 px-2.5">
+      <div className="flex h-full w-full shrink-0 flex-col md:w-[var(--inner-width)]">
+      {/* Search header: bottom on mobile for one-hand reach, top on desktop */}
+      <div className="order-2 flex h-12 shrink-0 items-center border-t border-white/10 px-3 md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5">
         <div className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-surface-deep px-2.5 py-1.5">
           <Search className="h-3.5 w-3.5 shrink-0 text-faint" />
           <input
@@ -281,7 +308,7 @@ export function ListSidebar({
       </div>
 
       {/* List content */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="order-1 min-h-0 flex-1 overflow-y-auto pb-32 md:order-2 md:pb-0">
         {loadingWorkspace ? (
           <div className="flex items-center gap-2 px-3 py-4 text-xs text-subtle">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -487,7 +514,35 @@ export function ListSidebar({
       </div>
       </div>
 
-      {/* Right-edge resize handler */}
+      {/* Mobile floating circular action buttons above bottom search bar */}
+      <div className="pointer-events-none absolute right-4 bottom-16 z-20 flex flex-col items-center gap-3 md:hidden">
+        <button
+          type="button"
+          onClick={onCreateNote}
+          disabled={creatingNote}
+          title="New note"
+          aria-label="New note"
+          className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent text-btn-ink shadow-lg shadow-black/35 transition hover:bg-accent-hover active:scale-95 disabled:opacity-60 cursor-pointer"
+        >
+          {creatingNote ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : (
+            <Plus className="h-5 w-5" strokeWidth={2.2} />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenMobileMenu}
+          title="Open navigation menu"
+          aria-label="Open navigation menu"
+          className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-rail text-white shadow-lg shadow-black/35 transition hover:bg-hover-active active:scale-95 cursor-pointer"
+        >
+          <Menu className="h-5 w-5" strokeWidth={1.9} />
+        </button>
+      </div>
+
+      {/* Right-edge resize handler (desktop only) */}
       <div
         role="separator"
         aria-orientation="vertical"
@@ -507,7 +562,7 @@ export function ListSidebar({
             onWidthChange(clampWidth(width - 16));
           }
         }}
-        className={`group/handle absolute inset-y-0 right-0 z-20 flex w-2 cursor-col-resize items-center justify-center transition-colors hover:bg-accent/25 focus-visible:bg-accent/35 focus-visible:outline-none ${
+        className={`group/handle absolute inset-y-0 right-0 z-20 hidden w-2 cursor-col-resize items-center justify-center transition-colors hover:bg-accent/25 focus-visible:bg-accent/35 focus-visible:outline-none md:flex ${
           isResizing ? "bg-accent/30" : ""
         } ${isCollapsed ? "pointer-events-none" : ""}`}
       >

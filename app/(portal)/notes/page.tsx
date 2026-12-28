@@ -28,6 +28,7 @@ export default function NotesPage() {
 
   const [navView, setNavView] = useState<NavView>("all");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -614,6 +615,8 @@ export default function NotesPage() {
         navView={navView}
         username={user.username}
         isSidebarCollapsed={isSidebarCollapsed}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
         onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         onSelectView={handleSelectView}
         onLogout={handleLogout}
@@ -621,6 +624,10 @@ export default function NotesPage() {
 
       <ListSidebar
         isCollapsed={isSidebarCollapsed}
+        hasSelectedNote={selectedNote !== null}
+        creatingNote={creatingNote}
+        onCreateNote={handleCreateNote}
+        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         width={sidebarWidth}
         onWidthChange={setSidebarWidth}
         navView={navView}

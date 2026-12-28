@@ -338,7 +338,7 @@ export function NoteEditor({
       </div>
 
       {/* Scrollable Document Area */}
-      <div className="cryptnotes-scroll-y min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-8">
+      <div className="cryptnotes-scroll-y min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-8 md:px-6">
         <div className="w-full space-y-4">
           {header}
           <EditorContent editor={editor} />

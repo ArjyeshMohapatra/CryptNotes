@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
+  ArrowLeft,
   FileText,
   FolderInput,
   Loader2,
@@ -166,10 +167,26 @@ export function EditorPane({
             : null;
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-card">
+    <main
+      className={`${
+        selectedNote ? "flex" : "hidden md:flex"
+      } min-w-0 flex-1 flex-col bg-card`}
+    >
       {/* Top Tab Bar */}
-      <header className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 bg-rail px-2.5">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-rail px-2.5">
         <div className="flex min-w-0 items-center gap-2">
+          {selectedNote && (
+            <button
+              type="button"
+              onClick={onCloseNote}
+              title="Back to notes"
+              aria-label="Back to notes"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-subtle transition hover:bg-white/5 hover:text-white md:hidden cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onCreateNote}
@@ -186,14 +203,14 @@ export function EditorPane({
           </button>
 
           {selectedNote && (
-            <div className="flex h-8 max-w-[260px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-card px-3 text-xs text-btn-light">
+            <div className="flex h-8 max-w-[140px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-card px-2.5 text-xs text-btn-light sm:max-w-[220px] md:max-w-[260px] md:px-3">
               <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
               <span className="truncate">{selectedNote.title}</span>
               <button
                 type="button"
                 onClick={onCloseNote}
                 aria-label="Close note tab"
-                className="text-faint hover:text-white cursor-pointer"
+                className="hidden text-faint hover:text-white md:inline-flex cursor-pointer"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -306,7 +323,7 @@ export function EditorPane({
             initialContent={noteContent}
             onChange={handleContentChange}
             header={
-              <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-1">
+              <div className="flex flex-col gap-2 border-b border-white/10 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-1">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -333,7 +350,7 @@ export function EditorPane({
                       }
                     }}
                     placeholder="Note title"
-                    className="w-full bg-transparent text-[28px] font-semibold tracking-tight text-white placeholder:text-dim outline-none"
+                    className="w-full bg-transparent text-2xl font-semibold tracking-tight text-white placeholder:text-dim outline-none md:text-[28px]"
                   />
                 </form>
 
@@ -407,14 +424,16 @@ export function EditorPane({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {selectedNote && (
             <>
-              <span>
+              <span className="truncate">
                 {notebooks.find((n) => n.id === selectedNote.notebookId)
                   ?.name ?? PORTAL_MESSAGES.notes.defaults.noNotebook}
               </span>
-              <span>{new Date(selectedNote.updatedAt).toLocaleString()}</span>
+              <span className="hidden sm:inline">
+                {new Date(selectedNote.updatedAt).toLocaleString()}
+              </span>
             </>
           )}
         </div>
