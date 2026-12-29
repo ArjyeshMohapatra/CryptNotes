@@ -226,8 +226,6 @@ export const openApiSpec = {
                   type: "object",
                   properties: {
                     ok: { type: "boolean" },
-                    db: { type: "string" },
-                    userCount: { type: "integer" },
                   },
                 },
               },

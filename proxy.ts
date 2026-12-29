@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { HTTP_STATUS } from "@/libs/backend/utils";
 import { applyCorsHeaders, isOriginAllowed } from "@/libs/cors";
 import { checkRateLimit, getClientIp } from "@/libs/rate-limit";
 
@@ -21,12 +22,12 @@ export function proxy(request: NextRequest) {
   if (origin && !isOriginAllowed(origin, requestOrigin)) {
     return NextResponse.json(
       { error: "CORS origin not allowed" },
-      { status: 403 }
+      { status: HTTP_STATUS.FORBIDDEN }
     );
   }
 
   if (request.method === "OPTIONS") {
-    const preflight = new NextResponse(null, { status: 204 });
+    const preflight = new NextResponse(null, { status: HTTP_STATUS.NO_CONTENT });
     return applyCorsHeaders(preflight, origin, requestOrigin);
   }
 
@@ -36,7 +37,7 @@ export function proxy(request: NextRequest) {
   if (!rate.allowed) {
     const limited = NextResponse.json(
       { error: "Too many requests. Please try again later." },
-      { status: 429 }
+      { status: HTTP_STATUS.TOO_MANY_REQUESTS }
     );
     limited.headers.set("Retry-After", String(rate.retryAfterSeconds));
     applyRateLimitHeaders(limited, rate.limit, 0, rate.resetAt);
