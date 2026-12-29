@@ -63,6 +63,8 @@ export const PORTAL_MESSAGES = {
       notebooks: "Notebooks",
       favorites: "Favorites",
       logout: "Logout",
+      expandSidebar: "Extend sidebar",
+      collapseSidebar: "Collapse sidebar",
     },
     search: {
       notes: "Search in Notes",
@@ -78,12 +80,16 @@ export const PORTAL_MESSAGES = {
     empty: {
       noNotebooks: "No notebooks yet.",
       noNotes: "No notes yet. Click + to create one.",
-      editorPlaceholder:
-        "Start typing here once TipTap / Excalidraw is wired up in Step 3...",
-      editorToolbarNote: "Editor connects in Step 3",
+      loadingContent: "Decrypting note content...",
       selectOrCreateHint:
         "Select a note from the list, or click the + button in the top bar to start writing immediately.",
       newNote: "New Note",
+    },
+    saveStatus: {
+      dirty: "Unsaved changes",
+      saving: "Saving...",
+      saved: "Saved",
+      error: "Save failed",
     },
     errors: {
       loadWorkspace: "Failed to load workspace data.",
@@ -98,6 +104,8 @@ export const PORTAL_MESSAGES = {
       moveNote: "Failed to move note.",
       updateNote: "Failed to update note.",
       deleteNote: "Failed to delete note.",
+      loadContent: "Failed to load note content.",
+      saveContent: "Failed to save note content.",
     },
     confirmDelete: {
       notebookTitle: "Delete notebook?",

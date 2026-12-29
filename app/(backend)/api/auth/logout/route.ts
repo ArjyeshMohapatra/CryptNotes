@@ -1,7 +1,5 @@
-import { NextResponse } from "next/server";
-import { clearSession } from "@/libs/session";
+import { authController } from "@/libs/backend/controllers/auth.controller";
 
 export async function POST() {
-  await clearSession();
-  return NextResponse.json({ status: true });
+  return authController.logout();
 }

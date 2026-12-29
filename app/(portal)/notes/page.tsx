@@ -1,14 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock } from "lucide-react";
+import type { JSONContent } from "@tiptap/react";
+import { Lock } from "lucide-react";
+import { AuthLoader } from "@/components/AuthLoader";
 import { useCrypto } from "@/libs/crypto-context";
-import { encryptText } from "@/libs/crypto-client";
-import type { ApiNote, ApiNotebook, DecryptedNote, DecryptedNotebook, NavView } from "./models";
-import { decryptNoteRow, decryptNotebookRow, sortNotebooks, sortNotes } from "./utils";
+import { decryptText, encryptText } from "@/libs/crypto-client";
+import type {
+  ApiNote,
+  ApiNoteBlock,
+  ApiNotebook,
+  DecryptedNote,
+  DecryptedNotebook,
+  NavView,
+  SaveStatus,
+} from "./models";
+import {
+  DRAFT_NOTE_ID,
+  decryptNoteRow,
+  decryptNotebookRow,
+  isTipTapContentEmpty,
+  sortNotebooks,
+  sortNotes,
+} from "./utils";
 import { IconRail } from "./IconRail";
-import { ListSidebar } from "./ListSidebar";
+import { DEFAULT_SIDEBAR_WIDTH, ListSidebar } from "./ListSidebar";
 import { EditorPane } from "./EditorPane";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
@@ -18,19 +35,36 @@ export default function NotesPage() {
   const { user, masterKey, isUnlocked, isRestoring, logout } = useCrypto();
 
   const [navView, setNavView] = useState<NavView>("all");
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [notebooks, setNotebooks] = useState<DecryptedNotebook[]>([]);
   const [selectedNotebookId, setSelectedNotebookId] = useState<string | null>(null);
   const [notes, setNotes] = useState<DecryptedNote[]>([]);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState<DecryptedNote | null>(null);
+  const draftNoteRef = useRef<DecryptedNote | null>(null);
+  const [editorSessionKey, setEditorSessionKey] = useState("none");
+  const skipNextContentLoadRef = useRef(false);
 
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [creatingNote, setCreatingNote] = useState(false);
+  const creatingNote = false;
   const [canvasTitle, setCanvasTitle] = useState("");
+  const canvasTitleRef = useRef(canvasTitle);
   const [savingTitle, setSavingTitle] = useState(false);
+
+  useEffect(() => {
+    canvasTitleRef.current = canvasTitle;
+  }, [canvasTitle]);
+
+  const [loadingContent, setLoadingContent] = useState(false);
+  const [noteContent, setNoteContent] = useState<JSONContent | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const activeTextBlockIdRef = useRef<string | null>(null);
 
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: "note"; item: DecryptedNote }
@@ -88,7 +122,10 @@ export default function NotesPage() {
   }, [masterKey, loadWorkspace]);
 
   const selectedNotebook = notebooks.find((nb) => nb.id === selectedNotebookId) ?? null;
-  const selectedNote = notes.find((n) => n.id === selectedNoteId) ?? null;
+  const selectedNote =
+    selectedNoteId === DRAFT_NOTE_ID
+      ? draftNote
+      : (notes.find((n) => n.id === selectedNoteId) ?? null);
 
   const noteCountByNotebook = useMemo(() => {
     const map = new Map<string, number>();
@@ -121,9 +158,84 @@ export default function NotesPage() {
     return notebooks.filter((nb) => nb.name.toLowerCase().includes(q));
   }, [notebooks, searchQuery]);
 
+  // Load and decrypt the selected note's primary text block
+  useEffect(() => {
+    if (!masterKey || !selectedNoteId || selectedNoteId === DRAFT_NOTE_ID) return;
+    if (skipNextContentLoadRef.current) {
+      skipNextContentLoadRef.current = false;
+      return;
+    }
+    let active = true;
+
+    Promise.resolve()
+      .then(async () => {
+        if (active) {
+          setLoadingContent(true);
+          setSaveStatus("idle");
+        }
+        const res = await fetch(
+          `/api/notes/${encodeURIComponent(selectedNoteId)}/blocks`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          throw new Error(PORTAL_MESSAGES.notes.errors.loadContent);
+        }
+        const data = (await res.json()) as { blocks: ApiNoteBlock[] };
+        const textBlock = data.blocks.find((b) => b.type === "text") ?? null;
+
+        if (!textBlock) {
+          return { blockId: null, content: null as JSONContent | null };
+        }
+
+        const plaintext = await decryptText(
+          {
+            ciphertext: textBlock.contentCiphertext,
+            nonce: textBlock.contentNonce,
+          },
+          masterKey
+        );
+        return {
+          blockId: textBlock.id,
+          content: JSON.parse(plaintext) as JSONContent,
+        };
+      })
+      .then((result) => {
+        if (!active) return;
+        activeTextBlockIdRef.current = result.blockId;
+        setNoteContent(result.content);
+      })
+      .catch((err) => {
+        if (!active) return;
+        activeTextBlockIdRef.current = null;
+        setNoteContent(null);
+        setError(
+          err instanceof Error
+            ? err.message
+            : PORTAL_MESSAGES.notes.errors.loadContent
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingContent(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [masterKey, selectedNoteId]);
+
   function selectNote(note: DecryptedNote | null) {
+    if (note?.id !== DRAFT_NOTE_ID) {
+      setDraftNote(null);
+      draftNoteRef.current = null;
+    }
     setSelectedNoteId(note?.id ?? null);
     setCanvasTitle(note?.title ?? "");
+    activeTextBlockIdRef.current = null;
+    setNoteContent(null);
+    setSaveStatus("idle");
+    setEditorSessionKey(
+      note ? (note.id === DRAFT_NOTE_ID ? `draft-${Date.now()}` : note.id) : "none"
+    );
   }
 
   function handleSelectView(view: NavView) {
@@ -260,46 +372,119 @@ export default function NotesPage() {
     }
   }
 
-  async function handleCreateNote() {
+  function handleCreateNote() {
     if (!masterKey) return;
+    if (selectedNoteId === DRAFT_NOTE_ID) return;
 
-    setCreatingNote(true);
     setError(null);
+    const now = new Date().toISOString();
+    const draft: DecryptedNote = {
+      id: DRAFT_NOTE_ID,
+      notebookId: navView === "notebooks" ? selectedNotebookId : null,
+      title: PORTAL_MESSAGES.notes.defaults.untitledNote,
+      isFavorite: false,
+      isPinned: false,
+      isArchived: false,
+      position: 0,
+      updatedAt: now,
+    };
 
-    try {
-      const encTitle = await encryptText(PORTAL_MESSAGES.notes.defaults.untitledNote, masterKey);
-      const targetNotebookId = navView === "notebooks" ? selectedNotebookId : null;
+    setDraftNote(draft);
+    draftNoteRef.current = draft;
+    selectNote(draft);
+  }
+
+  const persistDraft = useCallback(
+    async (
+      titleOverride?: string,
+      options?: { keepalive?: boolean }
+    ): Promise<DecryptedNote | null> => {
+      if (!masterKey) return null;
+      const currentDraft = draftNoteRef.current;
+      if (!currentDraft) return null;
+
+      const resolvedTitle =
+        titleOverride?.trim() ||
+        canvasTitleRef.current.trim() ||
+        PORTAL_MESSAGES.notes.defaults.untitledNote;
+
+      const encTitle = await encryptText(resolvedTitle, masterKey);
+      const body = JSON.stringify({
+        notebookId: currentDraft.notebookId,
+        titleCiphertext: encTitle.ciphertext,
+        titleNonce: encTitle.nonce,
+      });
 
       const res = await fetch("/api/notes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          notebookId: targetNotebookId,
-          titleCiphertext: encTitle.ciphertext,
-          titleNonce: encTitle.nonce,
-        }),
+        body,
+        keepalive: Boolean(options?.keepalive && body.length < 60000),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || PORTAL_MESSAGES.notes.errors.createNote);
-        return;
+        return null;
       }
 
-      const decrypted = await decryptNoteRow(data.note, masterKey);
+      let decrypted = await decryptNoteRow(data.note, masterKey);
+
+      if (currentDraft.isPinned || currentDraft.isFavorite) {
+        const patchRes = await fetch(`/api/notes/${decrypted.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            isPinned: currentDraft.isPinned,
+            isFavorite: currentDraft.isFavorite,
+          }),
+          keepalive: Boolean(options?.keepalive),
+        });
+        if (patchRes.ok) {
+          decrypted = {
+            ...decrypted,
+            isPinned: currentDraft.isPinned,
+            isFavorite: currentDraft.isFavorite,
+          };
+        }
+      }
+
+      draftNoteRef.current = null;
+      setDraftNote(null);
       setNotes((prev) => sortNotes([decrypted, ...prev]));
-      selectNote(decrypted);
-    } catch {
-      setError(PORTAL_MESSAGES.notes.errors.createNote);
-    } finally {
-      setCreatingNote(false);
-    }
-  }
+
+      if (selectedNoteId === DRAFT_NOTE_ID) {
+        skipNextContentLoadRef.current = true;
+        setSelectedNoteId(decrypted.id);
+        setCanvasTitle(decrypted.title);
+      }
+
+      return decrypted;
+    },
+    [masterKey, selectedNoteId]
+  );
 
   async function handleRenameNote( noteId: string, nextTitle: string ): Promise<boolean> {
     if (!masterKey) return false;
     const trimmedName = nextTitle.trim();
     if (!trimmedName) return false;
+
+    if (noteId === DRAFT_NOTE_ID) {
+      if (trimmedName === PORTAL_MESSAGES.notes.defaults.untitledNote) {
+        return false;
+      }
+      setSavingTitle(true);
+      setError(null);
+      try {
+        const created = await persistDraft(trimmedName);
+        return Boolean(created);
+      } catch {
+        setError(PORTAL_MESSAGES.notes.errors.createNote);
+        return false;
+      } finally {
+        setSavingTitle(false);
+      }
+    }
 
     setSavingTitle(true);
     setError(null);
@@ -337,7 +522,107 @@ export default function NotesPage() {
     }
   }
 
+  const handleSaveNoteContent = useCallback(
+    async (
+      noteId: string,
+      jsonString: string,
+      options?: { keepalive?: boolean }
+    ): Promise<boolean> => {
+      if (!masterKey) return false;
+
+      let targetNoteId = noteId;
+      if (noteId === DRAFT_NOTE_ID) {
+        const currentTitle =
+          canvasTitleRef.current.trim() || PORTAL_MESSAGES.notes.defaults.untitledNote;
+        if (
+          isTipTapContentEmpty(jsonString) &&
+          currentTitle === PORTAL_MESSAGES.notes.defaults.untitledNote
+        ) {
+          setSaveStatus("idle");
+          return false;
+        }
+
+        setSaveStatus("saving");
+        try {
+          const created = await persistDraft(currentTitle, options);
+          if (!created) {
+            setSaveStatus("error");
+            return false;
+          }
+          targetNoteId = created.id;
+        } catch {
+          setSaveStatus("error");
+          setError(PORTAL_MESSAGES.notes.errors.createNote);
+          return false;
+        }
+      } else {
+        setSaveStatus("saving");
+      }
+
+      try {
+        const encrypted = await encryptText(jsonString, masterKey);
+        const body = JSON.stringify({
+          blockId:
+            selectedNoteId === targetNoteId
+              ? (activeTextBlockIdRef.current ?? undefined)
+              : undefined,
+          type: "text",
+          position: 0,
+          contentCiphertext: encrypted.ciphertext,
+          contentNonce: encrypted.nonce,
+        });
+
+        const res = await fetch(
+          `/api/notes/${encodeURIComponent(targetNoteId)}/blocks`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body,
+            keepalive: Boolean(options?.keepalive && body.length < 60000),
+          }
+        );
+
+        const data = await res.json();
+        if (!res.ok) {
+          setSaveStatus("error");
+          setError(data.error || PORTAL_MESSAGES.notes.errors.saveContent);
+          return false;
+        }
+
+        if (selectedNoteId === targetNoteId && data.block?.id) {
+          activeTextBlockIdRef.current = data.block.id;
+        }
+
+        if (data.noteUpdatedAt) {
+          setNotes((prev) =>
+            sortNotes(
+              prev.map((n) =>
+                n.id === targetNoteId ? { ...n, updatedAt: data.noteUpdatedAt } : n
+              )
+            )
+          );
+        }
+
+        setSaveStatus("saved");
+        return true;
+      } catch {
+        setSaveStatus("error");
+        setError(PORTAL_MESSAGES.notes.errors.saveContent);
+        return false;
+      }
+    },
+    [masterKey, persistDraft, selectedNoteId]
+  );
+
   async function handleMoveNote(noteId: string, notebookId: string | null) {
+    if (noteId === DRAFT_NOTE_ID) {
+      setDraftNote((prev) => {
+        const updated = prev ? { ...prev, notebookId } : null;
+        draftNoteRef.current = updated;
+        return updated;
+      });
+      return;
+    }
     setError(null);
     try {
       const res = await fetch(`/api/notes/${noteId}`, {
@@ -359,6 +644,14 @@ export default function NotesPage() {
   }
 
   async function handlePatchNoteFlags( note: DecryptedNote, patch: { isPinned?: boolean; isFavorite?: boolean } ) {
+    if (note.id === DRAFT_NOTE_ID) {
+      setDraftNote((prev) => {
+        const updated = prev ? { ...prev, ...patch } : null;
+        draftNoteRef.current = updated;
+        return updated;
+      });
+      return;
+    }
     setError(null);
     try {
       const res = await fetch(`/api/notes/${note.id}`, {
@@ -380,6 +673,10 @@ export default function NotesPage() {
   }
 
   function requestSoftDeleteNote(note: DecryptedNote) {
+    if (note.id === DRAFT_NOTE_ID) {
+      selectNote(null);
+      return;
+    }
     setPendingDelete({ kind: "note", item: note });
   }
 
@@ -423,20 +720,15 @@ export default function NotesPage() {
   async function handleLogout() {
     try {
       await logout();
+    } catch (err) {
+      console.error("Logout error:", err);
     } finally {
       router.replace("/auth/login");
     }
   }
 
   if (isRestoring) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-card text-text-soft">
-        <div className="flex items-center gap-2.5 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {PORTAL_MESSAGES.notes.session.restoring}
-        </div>
-      </main>
-    );
+    return <AuthLoader />;
   }
 
   if (!isUnlocked || !user || !masterKey) {
@@ -455,7 +747,7 @@ export default function NotesPage() {
             </p>
           </div>
           <button
-            onClick={() => router.replace("/auth/login")}
+            onClick={handleLogout}
             className="w-full rounded-lg bg-btn-light px-4 py-2.5 text-sm font-medium text-btn-ink transition hover:bg-white cursor-pointer"
           >
             {PORTAL_MESSAGES.notes.session.goToLogin}
@@ -470,11 +762,22 @@ export default function NotesPage() {
       <IconRail
         navView={navView}
         username={user.username}
+        isSidebarCollapsed={isSidebarCollapsed}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
+        onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         onSelectView={handleSelectView}
         onLogout={handleLogout}
       />
 
       <ListSidebar
+        isCollapsed={isSidebarCollapsed}
+        hasSelectedNote={selectedNote !== null}
+        creatingNote={creatingNote}
+        onCreateNote={handleCreateNote}
+        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+        width={sidebarWidth}
+        onWidthChange={setSidebarWidth}
         navView={navView}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -497,17 +800,23 @@ export default function NotesPage() {
       />
 
       <EditorPane
+        editorKey={editorSessionKey}
         selectedNote={selectedNote}
         notebooks={notebooks}
         canvasTitle={canvasTitle}
         onCanvasTitleChange={setCanvasTitle}
         savingTitle={savingTitle}
         creatingNote={creatingNote}
+        loadingContent={loadingContent}
+        noteContent={noteContent}
+        saveStatus={saveStatus}
+        onSaveStatusChange={setSaveStatus}
         error={error}
         onDismissError={() => setError(null)}
         onCreateNote={handleCreateNote}
         onCloseNote={() => selectNote(null)}
         onRenameNote={handleRenameNote}
+        onSaveContent={handleSaveNoteContent}
         onMoveNote={handleMoveNote}
         onPatchNoteFlags={handlePatchNoteFlags}
         onSoftDeleteNote={requestSoftDeleteNote}

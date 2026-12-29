@@ -1,14 +1,5 @@
-import { NextResponse } from "next/server";
-import {count} from "drizzle-orm";
-import {db} from "@/libs/db";
-import {users} from "@/libs/schema";
+import { healthController } from "@/libs/backend/controllers/health.controller";
 
 export async function GET() {
-    try {
-        const [{total}] = await db.select({total: count()}).from(users);
-        return NextResponse.json({ ok: true, db: "test", userCount: total});
-    } catch (err) {
-        console.error("DB connection error:", err);
-        return NextResponse.json({ ok: false, error: String(err) }, { status: 500 });
-      }
+  return healthController.check();
 }
