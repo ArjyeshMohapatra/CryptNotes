@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { db } from "@/libs/db";
 import { users, userSessions } from "@/libs/schema";
 
-const SESSION_COOKIE_NAME = "cryptnotes_session";
+export const SESSION_COOKIE_NAME = "cryptnotes_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 function hashSessionToken(token: string): Buffer {

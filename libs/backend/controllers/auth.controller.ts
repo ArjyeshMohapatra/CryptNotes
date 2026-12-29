@@ -4,6 +4,7 @@ import { loginSchema, signupSchema } from "@/libs/validators/auth";
 import { handleControllerError } from "../errors";
 import type { SessionMetadata } from "../models/auth.model";
 import { authService } from "../services/auth.service";
+import { SESSION_COOKIE_NAME } from "@/libs/session";
 import { HTTP_STATUS } from "../utils";
 
 function extractSessionMetadata(req: Request): SessionMetadata {
@@ -77,10 +78,12 @@ export const authController = {
   async me() {
     const session = await authService.getCurrentSession();
     if (!session) {
-      return NextResponse.json(
+      const res = NextResponse.json(
         { authenticated: false },
         { status: HTTP_STATUS.UNAUTHORIZED }
       );
+      res.cookies.delete(SESSION_COOKIE_NAME);
+      return res;
     }
     return NextResponse.json({ authenticated: true, user: session });
   },

@@ -1,5 +1,8 @@
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
+import { redirect } from "next/navigation";
 import { KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { AuthLoader } from "@/components/AuthLoader";
+import { getSession } from "@/libs/session";
 
 const SECURITY_POINTS = [
   {
@@ -14,7 +17,12 @@ const SECURITY_POINTS = [
   },
 ];
 
-export default function AuthLayout({ children }: { children: ReactNode }) {
+async function AuthLayoutContent({ children }: { children: ReactNode }) {
+  const session = await getSession();
+  if (session) {
+    redirect("/notes");
+  }
+
   return (
     <div className="min-h-screen w-full flex bg-bg text-foreground font-sans">
       {/* Left Brand Panel */}
@@ -92,5 +100,13 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function AuthLayout({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<AuthLoader />}>
+      <AuthLayoutContent>{children}</AuthLayoutContent>
+    </Suspense>
   );
 }

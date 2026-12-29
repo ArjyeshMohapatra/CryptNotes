@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { JSONContent } from "@tiptap/react";
-import { Loader2, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
+import { AuthLoader } from "@/components/AuthLoader";
 import { useCrypto } from "@/libs/crypto-context";
 import { decryptText, encryptText } from "@/libs/crypto-client";
 import type {
@@ -719,20 +720,15 @@ export default function NotesPage() {
   async function handleLogout() {
     try {
       await logout();
+    } catch (err) {
+      console.error("Logout error:", err);
     } finally {
       router.replace("/auth/login");
     }
   }
 
   if (isRestoring) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-card text-text-soft">
-        <div className="flex items-center gap-2.5 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {PORTAL_MESSAGES.notes.session.restoring}
-        </div>
-      </main>
-    );
+    return <AuthLoader />;
   }
 
   if (!isUnlocked || !user || !masterKey) {
@@ -751,7 +747,7 @@ export default function NotesPage() {
             </p>
           </div>
           <button
-            onClick={() => router.replace("/auth/login")}
+            onClick={handleLogout}
             className="w-full rounded-lg bg-btn-light px-4 py-2.5 text-sm font-medium text-btn-ink transition hover:bg-white cursor-pointer"
           >
             {PORTAL_MESSAGES.notes.session.goToLogin}
