@@ -17,6 +17,7 @@ type LinkControlsProps = {
   editor: Editor | null;
   editOpen: boolean;
   editPos: { top: number; left: number };
+  isMobileViewport?: boolean;
   editTarget: {
     href: string;
     text: string;
@@ -51,6 +52,7 @@ export function LinkControls({
   editor,
   editOpen,
   editPos,
+  isMobileViewport = false,
   editTarget,
   onRequestEdit,
   onCloseEdit,
@@ -328,10 +330,11 @@ export function LinkControls({
       {editOpen && editTarget && (
         <div
           ref={editPopoverRef}
-          style={{
-            top: editPos.top,
-            right: 16,
-          }}
+          style={
+            isMobileViewport
+              ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
+              : { top: editPos.top, right: 16 }
+          }
           className="fixed z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-white/10 bg-sidebar p-3.5 text-xs text-text-soft shadow-2xl shadow-black/45"
         >
           <div className="mb-3 flex items-center justify-between">

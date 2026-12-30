@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import Highlight from "@tiptap/extension-highlight";
@@ -43,14 +43,12 @@ import {
   Pilcrow,
   Plus,
   Quote,
-  Redo2,
   Regex,
   Replace,
   SquareCode,
   Strikethrough,
   Table2,
   Underline,
-  Undo2,
   WholeWord,
   X,
 } from "lucide-react";
@@ -72,6 +70,8 @@ import {
 type NoteEditorProps = {
   initialContent: JSONContent | null;
   onChange: (jsonString: string) => void;
+  onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
+  editorRef?: React.MutableRefObject<Editor | null>;
   header?: ReactNode;
   searchOpen?: boolean;
   onCloseSearch?: () => void;
@@ -148,12 +148,15 @@ function ToolbarDivider() {
 export function NoteEditor({
   initialContent,
   onChange,
+  onHistoryChange,
+  editorRef,
   header,
   searchOpen = false,
   onCloseSearch,
 }: NoteEditorProps) {
   // Forces toolbar readout (font size, active heading, alignment) to stay synced on cursor movement.
   const [selectionTick, setSelectionTick] = useState(0);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
 
   const [openPopover, setOpenPopover] = useState<OpenPopover>(null);
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({
@@ -191,6 +194,7 @@ export function NoteEditor({
   const orderedBtnRef = useRef<HTMLButtonElement | null>(null);
   const linkBtnRef = useRef<HTMLButtonElement | null>(null);
   const tableBtnRef = useRef<HTMLButtonElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -241,13 +245,55 @@ export function NoteEditor({
     onSelectionUpdate() {
       setSelectionTick((t) => t + 1);
     },
-    onTransaction() {
+    onTransaction({ editor: current }) {
       setSelectionTick((t) => t + 1);
+      onHistoryChange?.({
+        canUndo: current.can().undo(),
+        canRedo: current.can().redo(),
+      });
     },
     onUpdate({ editor: current }) {
       onChange(JSON.stringify(current.getJSON()));
     },
   });
+
+  // Expose editor instance to EditorPane so header Undo/Redo buttons work.
+  useEffect(() => {
+    if (editorRef) {
+      editorRef.current = editor ?? null;
+    }
+    if (editor) {
+      onHistoryChange?.({
+        canUndo: editor.can().undo(),
+        canRedo: editor.can().redo(),
+      });
+    }
+    return () => {
+      if (editorRef) {
+        editorRef.current = null;
+      }
+    };
+  }, [editor, editorRef, onHistoryChange]);
+
+  // Track viewport size for mobile-centered popovers.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  // Close desktop popovers when scrolling the toolbar horizontally so they never drift.
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el || !openPopover || isMobileViewport) return;
+    function handleToolbarScroll() {
+      setOpenPopover(null);
+    }
+    el.addEventListener("scroll", handleToolbarScroll, { passive: true });
+    return () => el.removeEventListener("scroll", handleToolbarScroll);
+  }, [openPopover, isMobileViewport]);
 
   // Close any open toolbar popover on outside click or Escape
   useEffect(() => {
@@ -428,8 +474,14 @@ export function NoteEditor({
         rect.left,
         Math.max(8, window.innerWidth - menuWidth - 8)
       );
+      const estimatedHeight = 250;
+      const openUpward =
+        rect.bottom + estimatedHeight > window.innerHeight &&
+        rect.top > estimatedHeight;
       setPopoverPos({
-        top: rect.bottom + 6,
+        top: openUpward
+          ? Math.max(8, rect.top - estimatedHeight - 6)
+          : rect.bottom + 6,
         left: clampedLeft,
       });
     }
@@ -518,25 +570,11 @@ export function NoteEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Formatting Toolbar */}
-      <div className="cryptnotes-scroll-x flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-white/10 bg-card px-3">
-        <ToolbarButton
-          title="Undo"
-          disabled={!editor?.can().undo()}
-          onClick={() => editor?.chain().focus().undo().run()}
-        >
-          <Undo2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="Redo"
-          disabled={!editor?.can().redo()}
-          onClick={() => editor?.chain().focus().redo().run()}
-        >
-          <Redo2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
+      {/* Formatting Toolbar: bottom on mobile, top on desktop */}
+      <div
+        ref={toolbarRef}
+        className="cryptnotes-scroll-x order-2 flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-t border-white/10 bg-card px-3 md:order-1 md:border-t-0 md:border-b"
+      >
         {/* Paragraph / Heading 1-6 Custom Dropdown with Icons & Sizes */}
         <button
           ref={headingBtnRef}
@@ -804,7 +842,11 @@ export function NoteEditor({
       {openPopover === "heading" && (
         <div
           ref={popoverRef}
-          style={{ top: popoverPos.top, left: popoverPos.left }}
+          style={
+            isMobileViewport
+              ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
+              : { top: popoverPos.top, left: popoverPos.left }
+          }
           className="fixed z-50 w-[210px] rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
         >
           {HEADING_OPTIONS.map(({ value, label, size, Icon }) => {
@@ -842,7 +884,11 @@ export function NoteEditor({
       {openPopover === "align" && (
         <div
           ref={popoverRef}
-          style={{ top: popoverPos.top, left: popoverPos.left }}
+          style={
+            isMobileViewport
+              ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
+              : { top: popoverPos.top, left: popoverPos.left }
+          }
           className="fixed z-50 w-[168px] rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
         >
           {ALIGN_OPTIONS.map(({ value, label, Icon }) => {
@@ -875,7 +921,11 @@ export function NoteEditor({
       {openPopover === "table" && (
         <div
           ref={popoverRef}
-          style={{ top: popoverPos.top, right: 16 }}
+          style={
+            isMobileViewport
+              ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
+              : { top: popoverPos.top, right: 16 }
+          }
           className="fixed z-50 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-white/10 bg-sidebar p-3 text-xs text-text-soft shadow-2xl shadow-black/45"
         >
           <div className="space-y-3">
@@ -934,7 +984,11 @@ export function NoteEditor({
       {openPopover === "bulletList" && (
         <div
           ref={popoverRef}
-          style={{ top: popoverPos.top, left: popoverPos.left }}
+          style={
+            isMobileViewport
+              ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
+              : { top: popoverPos.top, left: popoverPos.left }
+          }
           className="fixed z-50 w-40 rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
         >
           {BULLET_LIST_STYLES.map(({ value, label, preview }) => {
@@ -966,7 +1020,11 @@ export function NoteEditor({
       {openPopover === "orderedList" && (
         <div
           ref={popoverRef}
-          style={{ top: popoverPos.top, left: popoverPos.left }}
+          style={
+            isMobileViewport
+              ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
+              : { top: popoverPos.top, left: popoverPos.left }
+          }
           className="fixed z-50 w-40 rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
         >
           {ORDERED_LIST_STYLES.map(({ value, label, preview }) => {
@@ -1213,6 +1271,7 @@ export function NoteEditor({
         editor={editor}
         editOpen={linkEditOpen}
         editPos={linkEditPos}
+        isMobileViewport={isMobileViewport}
         editTarget={linkEditTarget}
         onRequestEdit={(target) => {
           const viewportWidth = document.documentElement.clientWidth;
@@ -1245,7 +1304,7 @@ export function NoteEditor({
       {/* Scrollable Document Area */}
       <div
         ref={scrollContainerRef}
-        className="cryptnotes-scroll-y min-h-0 flex-1 overflow-y-auto pl-11 pr-6 pt-3 pb-8"
+        className="cryptnotes-scroll-y order-1 min-h-0 flex-1 overflow-y-auto pl-6 pr-4 pt-3 pb-20 md:order-2 md:pl-11 md:pr-6 md:pb-8"
       >
         <div className="w-full space-y-4">
           {header}

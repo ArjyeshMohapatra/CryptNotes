@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { JSONContent } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -10,10 +10,12 @@ import {
   Loader2,
   Pin,
   Plus,
+  Redo2,
   Save,
   Search,
   Star,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook, SaveStatus } from "./models";
@@ -83,6 +85,11 @@ export function EditorPane({
     hasContent: false,
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [historyState, setHistoryState] = useState({
+    canUndo: false,
+    canRedo: false,
+  });
+  const editorRef = useRef<Editor | null>(null);
   const hasBodyContent =
     bodyContentState.key === editorKey && bodyContentState.hasContent;
 
@@ -255,21 +262,9 @@ export function EditorPane({
         selectedNote ? "flex" : "hidden md:flex"
       } min-w-0 flex-1 flex-col bg-card`}
     >
-      {/* Top Tab Bar */}
-      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-rail px-2.5">
+      {/* Top Tab Bar on desktop, Bottom Action Bar on mobile */}
+      <header className="order-2 flex h-12 shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-rail px-3 pb-[env(safe-area-inset-bottom)] md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5 md:pb-0">
         <div className="flex min-w-0 items-center gap-2">
-          {selectedNote && (
-            <button
-              type="button"
-              onClick={onCloseNote}
-              title="Back to notes"
-              aria-label="Back to notes"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-subtle transition hover:bg-white/5 hover:text-white md:hidden cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-          )}
-
           <button
             type="button"
             onClick={onCreateNote}
@@ -286,14 +281,14 @@ export function EditorPane({
           </button>
 
           {selectedNote && (
-            <div className="flex h-8 max-w-[140px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-card px-2.5 text-xs text-btn-light sm:max-w-[220px] md:max-w-[260px] md:px-3">
+            <div className="hidden h-8 max-w-[260px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-card px-3 text-xs text-btn-light md:flex">
               <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
               <span className="truncate">{selectedNote.title}</span>
               <button
                 type="button"
                 onClick={onCloseNote}
                 aria-label="Close note tab"
-                className="hidden text-faint hover:text-white md:inline-flex cursor-pointer"
+                className="text-faint hover:text-white cursor-pointer"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -303,6 +298,26 @@ export function EditorPane({
 
         {selectedNote && (
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => editorRef.current?.chain().focus().undo().run()}
+              disabled={!historyState.canUndo}
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editorRef.current?.chain().focus().redo().run()}
+              disabled={!historyState.canRedo}
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo"
+              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => flushSave()}
@@ -418,104 +433,121 @@ export function EditorPane({
       )}
 
       {/* Document Writing Area */}
-      {selectedNote ? (
-        loadingContent ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-subtle">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {PORTAL_MESSAGES.notes.empty.loadingContent}
-          </div>
-        ) : (
-          <NoteEditor
-            key={editorKey}
-            initialContent={noteContent}
-            onChange={handleContentChange}
-            searchOpen={searchOpen}
-            onCloseSearch={() => setSearchOpen(false)}
-            header={
-              <div className="flex flex-col gap-2 border-b border-white/10 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-1">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (
-                      !savingTitle &&
-                      canvasTitle.trim() !== selectedNote.title
-                    ) {
-                      onRenameNote(selectedNote.id, canvasTitle);
-                    }
-                  }}
-                  className="min-w-0 flex-1"
-                >
-                  <input
-                    type="text"
-                    value={canvasTitle}
-                    onChange={(e) => onCanvasTitleChange(e.target.value)}
-                    onBlur={() => {
+      <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
+        {selectedNote ? (
+          loadingContent ? (
+            <div className="flex flex-1 items-center justify-center gap-2 text-sm text-subtle">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {PORTAL_MESSAGES.notes.empty.loadingContent}
+            </div>
+          ) : (
+            <NoteEditor
+              key={editorKey}
+              initialContent={noteContent}
+              onChange={handleContentChange}
+              onHistoryChange={setHistoryState}
+              editorRef={editorRef}
+              searchOpen={searchOpen}
+              onCloseSearch={() => setSearchOpen(false)}
+              header={
+                <div className="flex flex-col gap-2 border-b border-white/10 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-1">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
                       if (
                         !savingTitle &&
-                        canvasTitle.trim() &&
                         canvasTitle.trim() !== selectedNote.title
                       ) {
                         onRenameNote(selectedNote.id, canvasTitle);
                       }
                     }}
-                    placeholder="Note title"
-                    className="w-full bg-transparent text-2xl font-semibold tracking-tight text-white placeholder:text-dim outline-none md:text-[28px]"
-                  />
-                </form>
+                    className="min-w-0 flex-1"
+                  >
+                    <input
+                      type="text"
+                      value={canvasTitle}
+                      onChange={(e) => onCanvasTitleChange(e.target.value)}
+                      onBlur={() => {
+                        if (
+                          !savingTitle &&
+                          canvasTitle.trim() &&
+                          canvasTitle.trim() !== selectedNote.title
+                        ) {
+                          onRenameNote(selectedNote.id, canvasTitle);
+                        }
+                      }}
+                      placeholder="Note title"
+                      className="w-full bg-transparent text-2xl font-semibold tracking-tight text-white placeholder:text-dim outline-none md:text-[28px]"
+                    />
+                  </form>
 
-                {/* Inline Notebook Assignment */}
-                <div className="flex shrink-0 items-center gap-2.5 text-xs text-subtle">
-                  {savingTitle && (
-                    <span className="text-accent">
-                      {PORTAL_MESSAGES.common.saving}
-                    </span>
-                  )}
-                  <label className="inline-flex items-center gap-1.5">
-                    <FolderInput className="h-3.5 w-3.5 shrink-0" />
-                    <select
-                      value={selectedNote.notebookId ?? ""}
-                      onChange={(e) =>
-                        onMoveNote(
-                          selectedNote.id,
-                          e.target.value ? e.target.value : null
-                        )
-                      }
-                      className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
-                    >
-                      <option value="">
-                        {PORTAL_MESSAGES.notes.defaults.noNotebook}
-                      </option>
-                      {notebooks.map((nb) => (
-                        <option key={nb.id} value={nb.id}>
-                          {nb.name}
+                  {/* Inline Notebook Assignment */}
+                  <div className="flex shrink-0 items-center gap-2.5 text-xs text-subtle">
+                    {savingTitle && (
+                      <span className="text-accent">
+                        {PORTAL_MESSAGES.common.saving}
+                      </span>
+                    )}
+                    <label className="inline-flex items-center gap-1.5">
+                      <FolderInput className="h-3.5 w-3.5 shrink-0" />
+                      <select
+                        value={selectedNote.notebookId ?? ""}
+                        onChange={(e) =>
+                          onMoveNote(
+                            selectedNote.id,
+                            e.target.value ? e.target.value : null
+                          )
+                        }
+                        className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
+                      >
+                        <option value="">
+                          {PORTAL_MESSAGES.notes.defaults.noNotebook}
                         </option>
-                      ))}
-                    </select>
-                  </label>
+                        {notebooks.map((nb) => (
+                          <option key={nb.id} value={nb.id}>
+                            {nb.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
-              </div>
-            }
-          />
-        )
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-start justify-center mx-auto max-w-md space-y-3 px-8">
-          <p className="text-sm text-subtle">
-            {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
-          </p>
-          <button
-            type="button"
-            onClick={onCreateNote}
-            disabled={creatingNote}
-            className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {PORTAL_MESSAGES.notes.empty.newNote}
-          </button>
-        </div>
+              }
+            />
+          )
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col items-start justify-center mx-auto max-w-md space-y-3 px-8">
+            <p className="text-sm text-subtle">
+              {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
+            </p>
+            <button
+              type="button"
+              onClick={onCreateNote}
+              disabled={creatingNote}
+              className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {PORTAL_MESSAGES.notes.empty.newNote}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile Floating Back-to-Notes Button */}
+      {selectedNote && (
+        <button
+          type="button"
+          onClick={onCloseNote}
+          title="Back to notes"
+          aria-label="Back to notes"
+          className="fixed bottom-[104px] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white md:hidden cursor-pointer"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
       )}
 
-      {/* Bottom Status Bar */}
-      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint">
+      {/* Bottom Status Bar (desktop only) */}
+      <footer className="order-3 hidden h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint md:flex">
         <div className="flex items-center gap-2">
           {selectedNote && statusLabel && (
             <span
