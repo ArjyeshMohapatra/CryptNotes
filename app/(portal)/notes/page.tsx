@@ -1116,16 +1116,15 @@ export default function NotesPage() {
           <IconRail
             navView={navView}
             username={user.username}
-            isSidebarCollapsed={isSidebarCollapsed}
             isMobileOpen={isMobileMenuOpen}
             onCloseMobile={() => setIsMobileMenuOpen(false)}
-            onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
             onSelectView={handleSelectView}
             onLogout={handleLogout}
           />
 
           <ListSidebar
             isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
             hasSelectedNote={selectedNote !== null}
             creatingNote={creatingNote}
             onCreateNote={handleCreateNote}
@@ -1188,8 +1187,6 @@ export default function NotesPage() {
         onMoveNote={handleMoveNote}
         onPatchNoteFlags={handlePatchNoteFlags}
         onSoftDeleteNote={requestSoftDeleteNote}
-        isFocusMode={isFocusMode}
-        onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
       />

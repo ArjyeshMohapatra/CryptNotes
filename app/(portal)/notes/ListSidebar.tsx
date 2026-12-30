@@ -12,6 +12,8 @@ import {
   BookMarked,
   BookOpen,
   Check,
+  ChevronLeft,
+  ChevronRight,
   FilePenLine,
   Loader2,
   Menu,
@@ -28,11 +30,14 @@ import type { DecryptedNote, DecryptedNotebook, NavView } from "./models";
 import { formatRelativeTime, groupNotesByDate } from "./utils";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
+export const MIN_SIDEBAR_WIDTH = 240;
 export const DEFAULT_SIDEBAR_WIDTH = 300;
 export const MAX_SIDEBAR_WIDTH = 480;
+const COLLAPSE_THRESHOLD = 120;
 
 type ListSidebarProps = {
   isCollapsed: boolean;
+  onToggleCollapse: () => void;
   hasSelectedNote: boolean;
   creatingNote: boolean;
   onCreateNote: () => void;
@@ -70,6 +75,7 @@ type ListSidebarProps = {
 
 export function ListSidebar({
   isCollapsed,
+  onToggleCollapse,
   hasSelectedNote,
   creatingNote,
   onCreateNote,
@@ -353,19 +359,34 @@ export function ListSidebar({
   }
 
   function clampWidth(nextWidth: number) {
-    return Math.min(MAX_SIDEBAR_WIDTH, Math.max(DEFAULT_SIDEBAR_WIDTH, nextWidth));
+    return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, nextWidth));
   }
 
   function handleEdgePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (isCollapsed || e.button !== 0) return;
+    if (e.button !== 0) return;
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = width;
+    const startWidth = isCollapsed ? 0 : width;
+    let collapsedDuringDrag = isCollapsed;
     setIsResizing(true);
 
     function onPointerMove(moveEvent: PointerEvent) {
-      const nextWidth = clampWidth(startWidth + (moveEvent.clientX - startX));
-      onWidthChange(nextWidth);
+      const rawWidth = startWidth + (moveEvent.clientX - startX);
+
+      if (rawWidth < COLLAPSE_THRESHOLD) {
+        if (!collapsedDuringDrag) {
+          collapsedDuringDrag = true;
+          onToggleCollapse();
+        }
+        return;
+      }
+
+      if (collapsedDuringDrag) {
+        collapsedDuringDrag = false;
+        onToggleCollapse();
+      }
+
+      onWidthChange(clampWidth(rawWidth));
     }
 
     function cleanup() {
@@ -381,6 +402,7 @@ export function ListSidebar({
   }
 
   return (
+    <>
     <aside
       style={
         {
@@ -772,37 +794,6 @@ export function ListSidebar({
         </button>
       </div>
 
-      {/* Right-edge resize handler (desktop only) */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize sidebar"
-        aria-valuemin={DEFAULT_SIDEBAR_WIDTH}
-        aria-valuemax={MAX_SIDEBAR_WIDTH}
-        aria-valuenow={width}
-        title="Drag to resize sidebar"
-        tabIndex={isCollapsed ? -1 : 0}
-        onPointerDown={handleEdgePointerDown}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowRight") {
-            e.preventDefault();
-            onWidthChange(clampWidth(width + 16));
-          } else if (e.key === "ArrowLeft") {
-            e.preventDefault();
-            onWidthChange(clampWidth(width - 16));
-          }
-        }}
-        className={`group/handle absolute inset-y-0 right-0 z-20 hidden w-2 cursor-col-resize items-center justify-center transition-colors hover:bg-accent/25 focus-visible:bg-accent/35 focus-visible:outline-none md:flex ${
-          isResizing ? "bg-accent/30" : ""
-        } ${isCollapsed ? "pointer-events-none" : ""}`}
-      >
-        <span
-          className={`h-8 w-0.5 rounded-full transition-colors group-hover/handle:bg-accent group-focus-visible/handle:bg-accent ${
-            isResizing ? "bg-accent" : "bg-transparent"
-          }`}
-        />
-      </div>
-
       {/* Unified context menu (right-click on desktop, long-press on mobile) */}
       {contextMenu && (
         <div
@@ -1098,5 +1089,81 @@ export function ListSidebar({
         </div>
       )}
     </aside>
+
+    {/* Neon-style desktop sidebar splitter & collapse toggle */}
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={isCollapsed ? "Expand sidebar" : "Resize or collapse sidebar"}
+      aria-valuemin={MIN_SIDEBAR_WIDTH}
+      aria-valuemax={MAX_SIDEBAR_WIDTH}
+      aria-valuenow={isCollapsed ? 0 : width}
+      tabIndex={0}
+      onPointerDown={handleEdgePointerDown}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          if (isCollapsed) {
+            onToggleCollapse();
+          } else {
+            onWidthChange(clampWidth(width + 16));
+          }
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          if (!isCollapsed) {
+            if (width <= MIN_SIDEBAR_WIDTH) {
+              onToggleCollapse();
+            } else {
+              onWidthChange(clampWidth(width - 16));
+            }
+          }
+        }
+      }}
+      className="group/splitter relative z-30 hidden h-full w-0 shrink-0 select-none md:block focus-visible:outline-none"
+    >
+      {/* Interactive hit strip centered on the seam */}
+      <div
+        title={isCollapsed ? "Drag right or click to expand" : "Drag to resize or collapse"}
+        className="absolute inset-y-0 -left-1.5 flex w-3 cursor-col-resize items-center justify-center"
+      >
+        <span
+          className={`h-full transition-all duration-150 ${
+            isResizing
+              ? "w-[2px] bg-accent shadow-[0_0_8px_var(--color-accent)]"
+              : "w-px bg-white/10 group-hover/splitter:w-[2px] group-hover/splitter:bg-accent group-focus-visible/splitter:w-[2px] group-focus-visible/splitter:bg-accent"
+          }`}
+        />
+      </div>
+
+      {/* Centered circular chevron pill */}
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={onToggleCollapse}
+        title={
+          isCollapsed
+            ? PORTAL_MESSAGES.notes.nav.expandSidebar
+            : PORTAL_MESSAGES.notes.nav.collapseSidebar
+        }
+        aria-label={
+          isCollapsed
+            ? PORTAL_MESSAGES.notes.nav.expandSidebar
+            : PORTAL_MESSAGES.notes.nav.collapseSidebar
+        }
+        aria-expanded={!isCollapsed}
+        className={`absolute left-0 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border bg-rail shadow-md shadow-black/40 transition-all duration-150 cursor-pointer ${
+          isCollapsed || isResizing
+            ? "border-accent text-accent opacity-100 shadow-[0_0_10px_color-mix(in_srgb,var(--color-accent)_40%,transparent)]"
+            : "border-white/20 text-text-soft opacity-0 hover:scale-105 hover:border-accent hover:text-accent group-hover/splitter:border-accent group-hover/splitter:text-accent group-hover/splitter:opacity-100 focus-visible:opacity-100 focus-visible:border-accent focus-visible:text-accent"
+        }`}
+      >
+        {isCollapsed ? (
+          <ChevronRight className="h-4 w-4" strokeWidth={2} />
+        ) : (
+          <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+        )}
+      </button>
+    </div>
+    </>
   );
 }

@@ -12,8 +12,6 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pin,
   Plus,
   Redo2,
@@ -61,8 +59,6 @@ type EditorPaneProps = {
     patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean }
   ) => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
-  isFocusMode: boolean;
-  onToggleFocusMode: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
 };
@@ -92,8 +88,6 @@ export function EditorPane({
   onMoveNote,
   onPatchNoteFlags,
   onSoftDeleteNote,
-  isFocusMode,
-  onToggleFocusMode,
   isFullscreen,
   onToggleFullscreen,
 }: EditorPaneProps) {
@@ -735,32 +729,16 @@ export function EditorPane({
           )}
           <button
             type="button"
-            onClick={onToggleFocusMode}
-            title={isFocusMode ? "Show sidebars" : "Hide sidebars (Focus mode)"}
-            aria-label={isFocusMode ? "Show sidebars" : "Hide sidebars"}
-            aria-pressed={isFocusMode}
-            className={`rounded p-1 transition cursor-pointer ${
-              isFocusMode
-                ? "bg-white/10 text-accent"
-                : "text-faint hover:bg-white/10 hover:text-white"
-            }`}
-          >
-            {isFocusMode ? (
-              <PanelLeftOpen className="h-3.5 w-3.5" />
-            ) : (
-              <PanelLeftClose className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
             onClick={onToggleFullscreen}
             title={
               isFullscreen
                 ? "Exit fullscreen focus mode"
-                : "Fullscreen focus mode"
+                : "Fullscreen (hide all sidebars)"
             }
             aria-label={
-              isFullscreen ? "Exit fullscreen" : "Enter fullscreen focus mode"
+              isFullscreen
+                ? "Exit fullscreen"
+                : "Enter fullscreen and hide all sidebars"
             }
             aria-pressed={isFullscreen}
             className={`rounded p-1 transition cursor-pointer ${

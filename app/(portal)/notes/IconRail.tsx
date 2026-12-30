@@ -5,8 +5,6 @@ import {
   Home,
   Lock,
   LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
   Star,
   Trash2,
 } from "lucide-react";
@@ -16,10 +14,8 @@ import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 type IconRailProps = {
   navView: NavView;
   username: string;
-  isSidebarCollapsed: boolean;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
-  onToggleSidebar: () => void;
   onSelectView: (view: NavView) => void;
   onLogout: () => void;
 };
@@ -27,17 +23,11 @@ type IconRailProps = {
 export function IconRail({
   navView,
   username,
-  isSidebarCollapsed,
   isMobileOpen,
   onCloseMobile,
-  onToggleSidebar,
   onSelectView,
   onLogout,
 }: IconRailProps) {
-  const toggleLabel = isSidebarCollapsed
-    ? PORTAL_MESSAGES.notes.nav.expandSidebar
-    : PORTAL_MESSAGES.notes.nav.collapseSidebar;
-
   function handleNavClick(view: NavView) {
     onSelectView(view);
     onCloseMobile();
@@ -72,21 +62,6 @@ export function IconRail({
               {PORTAL_MESSAGES.brand.name}
             </span>
           </div>
-
-          <button
-            type="button"
-            title={toggleLabel}
-            aria-label={toggleLabel}
-            aria-expanded={!isSidebarCollapsed}
-            onClick={onToggleSidebar}
-            className="hidden h-9 w-9 items-center justify-center rounded-md text-subtle transition hover:bg-white/5 hover:text-white md:flex cursor-pointer"
-          >
-            {isSidebarCollapsed ? (
-              <PanelLeftOpen className="h-4.5 w-4.5" strokeWidth={1.75} />
-            ) : (
-              <PanelLeftClose className="h-4.5 w-4.5" strokeWidth={1.75} />
-            )}
-          </button>
 
           <button
             type="button"
