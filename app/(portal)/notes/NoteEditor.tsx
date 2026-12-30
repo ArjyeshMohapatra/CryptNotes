@@ -54,6 +54,7 @@ import {
 } from "lucide-react";
 import { TableFloatingControls } from "./TableFloatingControls";
 import { LinkControls } from "./LinkPopover";
+import { CustomCodeBlock } from "./CodeBlockView";
 import {
   BULLET_LIST_STYLES,
   ORDERED_LIST_STYLES,
@@ -207,11 +208,13 @@ export function NoteEditor({
       StarterKit.configure({
         bulletList: false,
         orderedList: false,
+        codeBlock: false,
         link: {
           openOnClick: false,
           autolink: true,
         },
       }),
+      CustomCodeBlock,
       StyledBulletList,
       StyledOrderedList,
       TextAlign.configure({

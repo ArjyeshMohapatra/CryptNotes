@@ -5,15 +5,15 @@ import type { Editor, JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCheck,
+  ChevronDown,
   Clock,
   FileText,
   FolderInput,
   Loader2,
   Maximize2,
   Minimize2,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pin,
   Plus,
   Redo2,
@@ -61,8 +61,6 @@ type EditorPaneProps = {
     patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean }
   ) => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
-  isFocusMode: boolean;
-  onToggleFocusMode: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
 };
@@ -92,8 +90,6 @@ export function EditorPane({
   onMoveNote,
   onPatchNoteFlags,
   onSoftDeleteNote,
-  isFocusMode,
-  onToggleFocusMode,
   isFullscreen,
   onToggleFullscreen,
 }: EditorPaneProps) {
@@ -107,6 +103,8 @@ export function EditorPane({
     hasContent: false,
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [notebookMenuOpen, setNotebookMenuOpen] = useState(false);
+  const notebookMenuRef = useRef<HTMLDivElement | null>(null);
   const [dragTabId, setDragTabId] = useState<string | null>(null);
   const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState({
@@ -117,6 +115,32 @@ export function EditorPane({
   const tabStripRef = useRef<HTMLDivElement | null>(null);
   const tabScrollRafRef = useRef<number | null>(null);
   const tabScrollSpeedRef = useRef(0);
+
+  useEffect(() => {
+    if (!notebookMenuOpen) return;
+
+    function handleMouseDown(e: MouseEvent) {
+      if (
+        notebookMenuRef.current &&
+        !notebookMenuRef.current.contains(e.target as Node)
+      ) {
+        setNotebookMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setNotebookMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [notebookMenuOpen]);
 
   const stopTabAutoScroll = useCallback(() => {
     tabScrollSpeedRef.current = 0;
@@ -336,7 +360,7 @@ export function EditorPane({
     <main
       className={`${
         selectedNote ? "flex" : "hidden md:flex"
-      } min-w-0 flex-1 flex-col bg-card`}
+      } relative min-w-0 flex-1 flex-col bg-card`}
     >
       {/* Top Tab Bar on desktop, Bottom Action Bar on mobile */}
       <header className="order-2 flex h-12 shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-rail px-3 pb-[env(safe-area-inset-bottom)] md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5 md:pb-0">
@@ -355,6 +379,32 @@ export function EditorPane({
               <Plus className="h-4 w-4" strokeWidth={2.2} />
             )}
           </button>
+
+          {selectedNote && statusLabel && (
+            <span
+              title={statusLabel}
+              aria-label={statusLabel}
+              className={`inline-flex shrink-0 items-center justify-center rounded p-1 md:hidden ${
+                saveStatus === "error"
+                  ? "text-red-300"
+                  : saveStatus === "dirty"
+                    ? "text-amber-300"
+                    : saveStatus === "saving"
+                      ? "text-accent"
+                      : "text-emerald-300"
+              }`}
+            >
+              {saveStatus === "saved" ? (
+                <CheckCheck className="h-4 w-4" />
+              ) : saveStatus === "dirty" ? (
+                <Clock className="h-4 w-4" />
+              ) : saveStatus === "saving" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <AlertCircle className="h-4 w-4" />
+              )}
+            </span>
+          )}
 
           {openTabs.length > 0 && (
             <div
@@ -647,28 +697,76 @@ export function EditorPane({
                         {PORTAL_MESSAGES.common.saving}
                       </span>
                     )}
-                    <label className="inline-flex items-center gap-1.5">
-                      <FolderInput className="h-3.5 w-3.5 shrink-0" />
-                      <select
-                        value={selectedNote.notebookId ?? ""}
-                        onChange={(e) =>
-                          onMoveNote(
-                            selectedNote.id,
-                            e.target.value ? e.target.value : null
-                          )
-                        }
-                        className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
+                    <div ref={notebookMenuRef} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setNotebookMenuOpen((prev) => !prev)}
+                        title="Assign notebook"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-rail px-2.5 py-1 text-xs text-text-soft transition hover:border-white/20 hover:bg-white/5 hover:text-white cursor-pointer"
                       >
-                        <option value="">
-                          {PORTAL_MESSAGES.notes.defaults.noNotebook}
-                        </option>
-                        {notebooks.map((nb) => (
-                          <option key={nb.id} value={nb.id}>
-                            {nb.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        <FolderInput className="h-3.5 w-3.5 shrink-0 text-subtle" />
+                        <span className="max-w-[140px] truncate">
+                          {notebooks.find((n) => n.id === selectedNote.notebookId)
+                            ?.name ?? PORTAL_MESSAGES.notes.defaults.noNotebook}
+                        </span>
+                        <ChevronDown className="h-3 w-3 shrink-0 text-faint" />
+                      </button>
+
+                      {notebookMenuOpen && (
+                        <div
+                          role="menu"
+                          className="absolute left-0 right-auto top-full z-40 mt-1.5 w-52 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-white/10 bg-sidebar shadow-xl shadow-black/45 sm:left-auto sm:right-0"
+                        >
+                          <div className="cryptnotes-scroll-y max-h-56 overflow-y-auto p-1">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                onMoveNote(selectedNote.id, null);
+                                setNotebookMenuOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                                !selectedNote.notebookId
+                                  ? "bg-hover-active font-medium text-white"
+                                  : "text-text-soft hover:bg-white/5 hover:text-white"
+                              }`}
+                            >
+                              <span className="truncate">
+                                {PORTAL_MESSAGES.notes.defaults.noNotebook}
+                              </span>
+                              {!selectedNote.notebookId && (
+                                <Check className="h-3.5 w-3.5 shrink-0 text-accent" />
+                              )}
+                            </button>
+
+                            {notebooks.map((nb) => {
+                              const isActive = nb.id === selectedNote.notebookId;
+                              return (
+                                <button
+                                  key={nb.id}
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    onMoveNote(selectedNote.id, nb.id);
+                                    setNotebookMenuOpen(false);
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                                    isActive
+                                      ? "bg-hover-active font-medium text-white"
+                                      : "text-text-soft hover:bg-white/5 hover:text-white"
+                                  }`}
+                                >
+                                  <span className="truncate">{nb.name}</span>
+                                  {isActive && (
+                                    <Check className="h-3.5 w-3.5 shrink-0 text-accent" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               }
@@ -699,7 +797,7 @@ export function EditorPane({
           onClick={onCloseNote}
           title="Back to notes"
           aria-label="Back to notes"
-          className="fixed bottom-[104px] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white md:hidden cursor-pointer"
+          className="absolute bottom-[104px] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white md:hidden cursor-pointer"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -735,32 +833,16 @@ export function EditorPane({
           )}
           <button
             type="button"
-            onClick={onToggleFocusMode}
-            title={isFocusMode ? "Show sidebars" : "Hide sidebars (Focus mode)"}
-            aria-label={isFocusMode ? "Show sidebars" : "Hide sidebars"}
-            aria-pressed={isFocusMode}
-            className={`rounded p-1 transition cursor-pointer ${
-              isFocusMode
-                ? "bg-white/10 text-accent"
-                : "text-faint hover:bg-white/10 hover:text-white"
-            }`}
-          >
-            {isFocusMode ? (
-              <PanelLeftOpen className="h-3.5 w-3.5" />
-            ) : (
-              <PanelLeftClose className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
             onClick={onToggleFullscreen}
             title={
               isFullscreen
                 ? "Exit fullscreen focus mode"
-                : "Fullscreen focus mode"
+                : "Fullscreen (hide all sidebars)"
             }
             aria-label={
-              isFullscreen ? "Exit fullscreen" : "Enter fullscreen focus mode"
+              isFullscreen
+                ? "Exit fullscreen"
+                : "Enter fullscreen and hide all sidebars"
             }
             aria-pressed={isFullscreen}
             className={`rounded p-1 transition cursor-pointer ${

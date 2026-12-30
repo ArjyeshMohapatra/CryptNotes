@@ -2,7 +2,12 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Check, Copy, ExternalLink, Pencil, Trash2, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Pencil, Play, Trash2, X } from "lucide-react";
+import {
+  FloatingVideoPlayer,
+  parseVideoUrl,
+  type ParsedVideo,
+} from "./FloatingVideoPlayer";
 
 type HoverLinkState = {
   href: string;
@@ -58,6 +63,7 @@ export function LinkControls({
   onCloseEdit,
 }: LinkControlsProps) {
   const [hoverLink, setHoverLink] = useState<HoverLinkState | null>(null);
+  const [activeVideo, setActiveVideo] = useState<ParsedVideo | null>(null);
   const [copied, setCopied] = useState(false);
 
   const editPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -239,6 +245,8 @@ export function LinkControls({
     }
   }
 
+  const hoverVideo = hoverLink ? parseVideoUrl(hoverLink.href) : null;
+
   return (
     <>
       {/* Hover popup on links inside editor */}
@@ -254,7 +262,7 @@ export function LinkControls({
           onMouseLeave={() => {
             hideTimerRef.current = setTimeout(() => setHoverLink(null), 150);
           }}
-          className="fixed z-40 flex max-w-[300px] items-center gap-1 rounded-xl border border-accent/25 bg-rail/95 px-2 py-1.5 text-xs text-text-soft shadow-xl shadow-black/40 backdrop-blur-sm"
+          className="fixed z-40 flex max-w-[340px] items-center gap-1 rounded-xl border border-accent/25 bg-rail/95 px-2 py-1.5 text-xs text-text-soft shadow-xl shadow-black/40 backdrop-blur-sm"
         >
           <a
             href={hoverLink.href}
@@ -267,6 +275,21 @@ export function LinkControls({
           </a>
 
           <span className="h-3.5 w-px shrink-0 bg-white/10" />
+
+          {hoverVideo && (
+            <button
+              type="button"
+              title="Play video"
+              aria-label="Play video"
+              onClick={() => {
+                setActiveVideo(hoverVideo);
+                setHoverLink(null);
+              }}
+              className="rounded p-1 text-accent transition hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <Play className="h-3.5 w-3.5" />
+            </button>
+          )}
 
           <a
             href={hoverLink.href}
@@ -360,6 +383,15 @@ export function LinkControls({
             onRemove={() => handleRemoveLink(editTarget.from, editTarget.to)}
           />
         </div>
+      )}
+
+      {/* Floating resizable video player */}
+      {activeVideo && (
+        <FloatingVideoPlayer
+          key={activeVideo.rawUrl}
+          video={activeVideo}
+          onClose={() => setActiveVideo(null)}
+        />
       )}
     </>
   );
