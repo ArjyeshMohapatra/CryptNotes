@@ -5,7 +5,7 @@ export async function PATCH( req: Request, { params }: { params: Promise<{ id: s
   return notebookController.update(req, id);
 }
 
-export async function DELETE( _req: Request, { params }: { params: Promise<{ id: string }> } ) {
+export async function DELETE( req: Request, { params }: { params: Promise<{ id: string }> } ) {
   const { id } = await params;
-  return notebookController.remove(id);
+  return notebookController.remove(req, id);
 }

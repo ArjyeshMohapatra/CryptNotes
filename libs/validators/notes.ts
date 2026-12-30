@@ -34,6 +34,8 @@ export const updateNotebookSchema = z
     icon: z.string().max(100).nullable().optional(),
     isPinned: z.boolean().optional(),
     position: z.number().int().min(0).optional(),
+    deletedAt: z.string().datetime().nullable().optional(),
+    trashLinkedNotes: z.boolean().optional(),
     encryptionVersion: z.number().int().min(1).optional(),
   })
   .refine(
@@ -54,6 +56,7 @@ export const createNoteSchema = z.object({
   isFavorite: z.boolean().optional(),
   isPinned: z.boolean().optional(),
   isArchived: z.boolean().optional(),
+  isReadonly: z.boolean().optional(),
   position: z.number().int().min(0).optional(),
   encryptionVersion: z.number().int().min(1).optional(),
 })
@@ -69,6 +72,7 @@ export const updateNoteSchema = z.object({
   isFavorite: z.boolean().optional(),
   isPinned: z.boolean().optional(),
   isArchived: z.boolean().optional(),
+  isReadonly: z.boolean().optional(),
   position: z.number().int().min(0).optional(),
   deletedAt: z.string().datetime().nullable().optional(),
   encryptionVersion: z.number().int().min(1).optional(),

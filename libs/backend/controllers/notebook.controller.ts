@@ -10,7 +10,7 @@ import { notebookService } from "../services/notebook.service";
 import { HTTP_STATUS } from "../utils";
 
 export const notebookController = {
-  async list() {
+  async list(req: Request) {
     const session = await getSession();
     if (!session) {
       return NextResponse.json(
@@ -20,7 +20,12 @@ export const notebookController = {
     }
 
     try {
-      const notebooks = await notebookService.listNotebooks(session.userId);
+      const { searchParams } = new URL(req.url);
+      const trashed = searchParams.get("trashed") === "true";
+      const notebooks = await notebookService.listNotebooks(
+        session.userId,
+        trashed
+      );
       return NextResponse.json({ notebooks });
     } catch (err) {
       return handleControllerError(err, "List notebooks error");
@@ -92,7 +97,7 @@ export const notebookController = {
     }
   },
 
-  async remove(notebookId: string) {
+  async remove(req: Request, notebookId: string) {
     const session = await getSession();
     if (!session) {
       return NextResponse.json(
@@ -102,9 +107,16 @@ export const notebookController = {
     }
 
     try {
+      const { searchParams } = new URL(req.url);
+      const rawAction = searchParams.get("notesAction");
+      const notesAction =
+        rawAction === "delete" || rawAction === "trash"
+          ? rawAction
+          : "unassign";
       const result = await notebookService.deleteNotebook(
         session.userId,
-        notebookId
+        notebookId,
+        notesAction
       );
       return NextResponse.json(result);
     } catch (err) {

@@ -17,6 +17,8 @@ export type CreateNotebookPayload = {
   encryptionVersion?: number;
 };
 
+export type NotebookNotesAction = "unassign" | "trash" | "delete";
+
 export type UpdateNotebookPayload = {
   parentId?: string | null;
   nameCiphertext?: string;
@@ -27,5 +29,7 @@ export type UpdateNotebookPayload = {
   icon?: string | null;
   isPinned?: boolean;
   position?: number;
+  deletedAt?: string | null;
+  trashLinkedNotes?: boolean;
   encryptionVersion?: number;
 };

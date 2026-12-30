@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/libs/db";
 import { notes } from "@/libs/schema";
 import type { NoteRow } from "../models/note.model";
@@ -6,15 +6,20 @@ import type { NoteRow } from "../models/note.model";
 export const noteRepository = {
   async listByUser(
     userId: string,
-    notebookId?: string | null
+    notebookId?: string | null,
+    trashed = false
   ): Promise<NoteRow[]> {
+    const deletedCondition = trashed
+      ? isNotNull(notes.deletedAt)
+      : isNull(notes.deletedAt);
+
     const conditions = notebookId
       ? and(
           eq(notes.userId, userId),
           eq(notes.notebookId, notebookId),
-          isNull(notes.deletedAt)
+          deletedCondition
         )
-      : and(eq(notes.userId, userId), isNull(notes.deletedAt));
+      : and(eq(notes.userId, userId), deletedCondition);
 
     return db
       .select()

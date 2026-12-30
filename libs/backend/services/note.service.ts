@@ -13,9 +13,10 @@ import { notebookRepository } from "../repositories/notebook.repository";
 export const noteService = {
   async listNotes(
     userId: string,
-    notebookId?: string | null
+    notebookId?: string | null,
+    trashed = false
   ): Promise<NoteDto[]> {
-    const rows = await noteRepository.listByUser(userId, notebookId);
+    const rows = await noteRepository.listByUser(userId, notebookId, trashed);
     return rows.map(serializeNote);
   },
 
@@ -49,6 +50,7 @@ export const noteService = {
       isFavorite: payload.isFavorite ?? false,
       isPinned: payload.isPinned ?? false,
       isArchived: payload.isArchived ?? false,
+      isReadonly: payload.isReadonly ?? false,
       position: payload.position ?? 0,
       encryptionVersion: payload.encryptionVersion ?? 1,
     });

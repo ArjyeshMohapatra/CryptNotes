@@ -1,14 +1,19 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/libs/db";
 import { notebooks } from "@/libs/schema";
 import type { NotebookRow } from "../models/notebook.model";
 
 export const notebookRepository = {
-  async listByUser(userId: string): Promise<NotebookRow[]> {
+  async listByUser(userId: string, trashed = false): Promise<NotebookRow[]> {
     return db
       .select()
       .from(notebooks)
-      .where(eq(notebooks.userId, userId))
+      .where(
+        and(
+          eq(notebooks.userId, userId),
+          trashed ? isNotNull(notebooks.deletedAt) : isNull(notebooks.deletedAt)
+        )
+      )
       .orderBy(asc(notebooks.position), asc(notebooks.createdAt));
   },
 
