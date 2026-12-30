@@ -34,6 +34,7 @@ export type ApiNote = {
   isFavorite: boolean;
   isPinned: boolean;
   isArchived: boolean;
+  isReadonly: boolean;
   position: number;
   deletedAt: string | null;
   encryptionVersion: number;
@@ -48,11 +49,12 @@ export type DecryptedNote = {
   isFavorite: boolean;
   isPinned: boolean;
   isArchived: boolean;
+  isReadonly: boolean;
   position: number;
   updatedAt: string;
 };
 
-export type NavView = "all" | "notebooks" | "favorites";
+export type NavView = "all" | "notebooks" | "favorites" | "bin";
 
 export type NoteBlockType =
   | "text"

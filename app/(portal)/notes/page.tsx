@@ -20,6 +20,7 @@ import {
   DRAFT_NOTE_ID,
   decryptNoteRow,
   decryptNotebookRow,
+  formatDefaultNoteTitle,
   isTipTapContentEmpty,
   sortNotebooks,
   sortNotes,
@@ -36,14 +37,46 @@ export default function NotesPage() {
 
   const [navView, setNavView] = useState<NavView>("all");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isFocusMode, setIsFocusMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    function handleFullscreenChange() {
+      const active = Boolean(document.fullscreenElement);
+      setIsFullscreen(active);
+      if (!active) {
+        setIsFocusMode(false);
+      }
+    }
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, []);
+
+  async function handleToggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        setIsFocusMode(true);
+      } else {
+        await document.exitFullscreen();
+        setIsFocusMode(false);
+      }
+    } catch {
+      setIsFocusMode((prev) => !prev);
+    }
+  }
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [notebooks, setNotebooks] = useState<DecryptedNotebook[]>([]);
+  const [trashedNotebooks, setTrashedNotebooks] = useState<DecryptedNotebook[]>([]);
   const [selectedNotebookId, setSelectedNotebookId] = useState<string | null>(null);
   const [notes, setNotes] = useState<DecryptedNote[]>([]);
+  const [trashedNotes, setTrashedNotes] = useState<DecryptedNote[]>([]);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [draftNote, setDraftNote] = useState<DecryptedNote | null>(null);
   const draftNoteRef = useRef<DecryptedNote | null>(null);
   const [editorSessionKey, setEditorSessionKey] = useState("none");
@@ -68,30 +101,59 @@ export default function NotesPage() {
 
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: "note"; item: DecryptedNote }
-    | { kind: "notebook"; item: DecryptedNotebook }
+    | { kind: "note-permanent"; item: DecryptedNote }
+    | { kind: "notebook-trash"; item: DecryptedNotebook }
+    | { kind: "notebook-permanent"; item: DecryptedNotebook }
     | null
   >(null);
+  const [affectLinkedNotes, setAffectLinkedNotes] = useState(false);
   const [confirmLoading, setConfirmLoading] = useState(false);
 
   const loadWorkspace = useCallback(async (key: CryptoKey) => {
-    const [nbRes, notesRes] = await Promise.all([
+    const [nbRes, trashedNbRes, notesRes, trashedRes] = await Promise.all([
       fetch("/api/notebooks", { cache: "no-store" }),
+      fetch("/api/notebooks?trashed=true", { cache: "no-store" }),
       fetch("/api/notes", { cache: "no-store" }),
+      fetch("/api/notes?trashed=true", { cache: "no-store" }),
     ]);
 
-    if (!nbRes.ok || !notesRes.ok) {
+    if (!nbRes.ok || !trashedNbRes.ok || !notesRes.ok || !trashedRes.ok) {
       throw new Error(PORTAL_MESSAGES.notes.errors.loadWorkspace);
     }
 
     const nbData = (await nbRes.json()) as { notebooks: ApiNotebook[] };
+    const trashedNbData = (await trashedNbRes.json()) as { notebooks: ApiNotebook[] };
     const notesData = (await notesRes.json()) as { notes: ApiNote[] };
+    const trashedData = (await trashedRes.json()) as { notes: ApiNote[] };
 
-    const [decryptedNotebooks, decryptedNotes] = await Promise.all([
+    const [
+      decryptedNotebooks,
+      decryptedTrashedNotebooks,
+      decryptedNotes,
+      decryptedTrashed,
+    ] = await Promise.all([
       Promise.all(nbData.notebooks.map((row) => decryptNotebookRow(row, key))),
-      Promise.all(notesData.notes.map((row) => decryptNoteRow(row, key))),
+      Promise.all(
+        trashedNbData.notebooks.map((row) => decryptNotebookRow(row, key))
+      ),
+      Promise.all(
+        notesData.notes
+          .filter((row) => row.deletedAt == null)
+          .map((row) => decryptNoteRow(row, key))
+      ),
+      Promise.all(
+        trashedData.notes
+          .filter((row) => row.deletedAt != null)
+          .map((row) => decryptNoteRow(row, key))
+      ),
     ]);
 
-    return { notebooks: sortNotebooks(decryptedNotebooks), notes: sortNotes(decryptedNotes) };
+    return {
+      notebooks: sortNotebooks(decryptedNotebooks),
+      trashedNotebooks: sortNotebooks(decryptedTrashedNotebooks),
+      notes: sortNotes(decryptedNotes),
+      trashedNotes: sortNotes(decryptedTrashed),
+    };
   }, []);
 
   useEffect(() => {
@@ -106,7 +168,9 @@ export default function NotesPage() {
       .then((result) => {
         if (!active) return;
         setNotebooks(result.notebooks);
+        setTrashedNotebooks(result.trashedNotebooks);
         setNotes(result.notes);
+        setTrashedNotes(result.trashedNotes);
       })
       .catch((err) => {
         if (!active) return;
@@ -121,11 +185,37 @@ export default function NotesPage() {
     };
   }, [masterKey, loadWorkspace]);
 
+  const openTabs = useMemo(() => {
+    const noteMap = new Map<string, DecryptedNote>();
+    for (const n of notes) noteMap.set(n.id, n);
+    for (const n of trashedNotes) noteMap.set(n.id, n);
+    const result: DecryptedNote[] = [];
+    for (const id of openTabIds) {
+      if (id === DRAFT_NOTE_ID && draftNote) {
+        result.push(draftNote);
+      } else {
+        const found = noteMap.get(id);
+        if (found) result.push(found);
+      }
+    }
+    return result;
+  }, [openTabIds, notes, trashedNotes, draftNote]);
+
   const selectedNotebook = notebooks.find((nb) => nb.id === selectedNotebookId) ?? null;
-  const selectedNote =
+  const isSelectedNoteTrashed =
+    selectedNoteId !== null &&
+    !notes.some((n) => n.id === selectedNoteId) &&
+    trashedNotes.some((n) => n.id === selectedNoteId);
+  const rawSelectedNote =
     selectedNoteId === DRAFT_NOTE_ID
       ? draftNote
-      : (notes.find((n) => n.id === selectedNoteId) ?? null);
+      : (notes.find((n) => n.id === selectedNoteId) ??
+        trashedNotes.find((n) => n.id === selectedNoteId) ??
+        null);
+  const selectedNote =
+    rawSelectedNote && isSelectedNoteTrashed
+      ? { ...rawSelectedNote, isReadonly: true }
+      : rawSelectedNote;
 
   const noteCountByNotebook = useMemo(() => {
     const map = new Map<string, number>();
@@ -227,6 +317,12 @@ export default function NotesPage() {
     if (note?.id !== DRAFT_NOTE_ID) {
       setDraftNote(null);
       draftNoteRef.current = null;
+      setOpenTabIds((prev) => prev.filter((id) => id !== DRAFT_NOTE_ID));
+    }
+    if (note) {
+      setOpenTabIds((prev) =>
+        prev.includes(note.id) ? prev : [...prev, note.id]
+      );
     }
     setSelectedNoteId(note?.id ?? null);
     setCanvasTitle(note?.title ?? "");
@@ -236,6 +332,59 @@ export default function NotesPage() {
     setEditorSessionKey(
       note ? (note.id === DRAFT_NOTE_ID ? `draft-${Date.now()}` : note.id) : "none"
     );
+  }
+
+  function handleCloseTab(tabId: string) {
+    setOpenTabIds((prev) => {
+      const idx = prev.indexOf(tabId);
+      if (idx === -1) return prev;
+      const next = prev.filter((id) => id !== tabId);
+
+      if (selectedNoteId === tabId) {
+        const fallbackId = next[idx] ?? next[idx - 1] ?? null;
+        if (fallbackId) {
+          const fallbackNote =
+            fallbackId === DRAFT_NOTE_ID
+              ? draftNoteRef.current
+              : notes.find((n) => n.id === fallbackId) ?? null;
+          setSelectedNoteId(fallbackNote?.id ?? null);
+          setCanvasTitle(fallbackNote?.title ?? "");
+          activeTextBlockIdRef.current = null;
+          setNoteContent(null);
+          setSaveStatus("idle");
+          setEditorSessionKey(
+            fallbackNote
+              ? fallbackNote.id === DRAFT_NOTE_ID
+                ? `draft-${Date.now()}`
+                : fallbackNote.id
+              : "none"
+          );
+        } else {
+          setDraftNote(null);
+          draftNoteRef.current = null;
+          setSelectedNoteId(null);
+          setCanvasTitle("");
+          activeTextBlockIdRef.current = null;
+          setNoteContent(null);
+          setSaveStatus("idle");
+          setEditorSessionKey("none");
+        }
+      }
+      return next;
+    });
+  }
+
+  function handleReorderTabs(fromId: string, toId: string) {
+    if (fromId === toId) return;
+    setOpenTabIds((prev) => {
+      const fromIdx = prev.indexOf(fromId);
+      const toIdx = prev.indexOf(toId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
   }
 
   function handleSelectView(view: NavView) {
@@ -343,18 +492,129 @@ export default function NotesPage() {
     }
   }
 
-  function requestDeleteNotebook(nb: DecryptedNotebook) {
-    setPendingDelete({ kind: "notebook", item: nb });
+  function handleAddNoteToNotebook(notebookId: string) {
+    if (!masterKey) return;
+    setError(null);
+    setNavView("notebooks");
+    setSelectedNotebookId(notebookId);
+
+    const now = new Date();
+    const draft: DecryptedNote = {
+      id: DRAFT_NOTE_ID,
+      notebookId,
+      title: formatDefaultNoteTitle(now),
+      isFavorite: false,
+      isPinned: false,
+      isArchived: false,
+      isReadonly: false,
+      position: 0,
+      updatedAt: now.toISOString(),
+    };
+
+    setDraftNote(draft);
+    draftNoteRef.current = draft;
+    selectNote(draft);
   }
 
-  async function executeDeleteNotebook(nb: DecryptedNotebook) {
+  function requestSoftDeleteNotebook(nb: DecryptedNotebook) {
+    setAffectLinkedNotes(false);
+    setPendingDelete({ kind: "notebook-trash", item: nb });
+  }
+
+  async function executeSoftDeleteNotebook(
+    nb: DecryptedNotebook,
+    trashLinkedNotes: boolean
+  ) {
     setError(null);
     try {
-      const res = await fetch(`/api/notebooks/${nb.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/notebooks/${nb.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deletedAt: new Date().toISOString(),
+          trashLinkedNotes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || PORTAL_MESSAGES.notes.errors.deleteNotebook);
+        return;
+      }
+
+      setNotebooks((prev) => prev.filter((item) => item.id !== nb.id));
+      setTrashedNotebooks((prev) =>
+        sortNotebooks([nb, ...prev.filter((item) => item.id !== nb.id)])
+      );
+      if (selectedNotebookId === nb.id) {
+        setSelectedNotebookId(null);
+      }
+
+      if (trashLinkedNotes) {
+        const linked = notes.filter((n) => n.notebookId === nb.id);
+        if (linked.length > 0) {
+          const linkedIds = new Set(linked.map((n) => n.id));
+          setNotes((prev) => prev.filter((n) => !linkedIds.has(n.id)));
+          setTrashedNotes((prev) =>
+            sortNotes([
+              ...linked,
+              ...prev.filter((n) => !linkedIds.has(n.id)),
+            ])
+          );
+          if (selectedNoteId && linkedIds.has(selectedNoteId)) {
+            handleCloseTab(selectedNoteId);
+          }
+        }
+      }
+    } catch {
+      setError(PORTAL_MESSAGES.notes.errors.deleteNotebook);
+    }
+  }
+
+  async function handleRestoreNotebook(nb: DecryptedNotebook) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/notebooks/${nb.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deletedAt: null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || PORTAL_MESSAGES.notes.errors.updateNotebook);
+        return;
+      }
+
+      setTrashedNotebooks((prev) => prev.filter((item) => item.id !== nb.id));
+      setNotebooks((prev) =>
+        sortNotebooks([nb, ...prev.filter((item) => item.id !== nb.id)])
+      );
+    } catch {
+      setError(PORTAL_MESSAGES.notes.errors.updateNotebook);
+    }
+  }
+
+  function requestPermanentDeleteNotebook(nb: DecryptedNotebook) {
+    setAffectLinkedNotes(false);
+    setPendingDelete({ kind: "notebook-permanent", item: nb });
+  }
+
+  async function executePermanentDeleteNotebook(
+    nb: DecryptedNotebook,
+    deleteLinkedNotes: boolean
+  ) {
+    setError(null);
+    try {
+      const notesAction = deleteLinkedNotes ? "delete" : "unassign";
+      const res = await fetch(
+        `/api/notebooks/${nb.id}?notesAction=${notesAction}`,
+        { method: "DELETE" }
+      );
       const data = await res.json();
 
       if (res.status === 409) {
-        setError( data.error || PORTAL_MESSAGES.notes.errors.deleteNotebookRestricted );
+        setError(
+          data.error || PORTAL_MESSAGES.notes.errors.deleteNotebookRestricted
+        );
         return;
       }
 
@@ -364,8 +624,34 @@ export default function NotesPage() {
       }
 
       setNotebooks((prev) => prev.filter((item) => item.id !== nb.id));
+      setTrashedNotebooks((prev) => prev.filter((item) => item.id !== nb.id));
       if (selectedNotebookId === nb.id) {
         setSelectedNotebookId(null);
+      }
+
+      if (deleteLinkedNotes) {
+        const linkedIds = new Set([
+          ...notes.filter((n) => n.notebookId === nb.id).map((n) => n.id),
+          ...trashedNotes
+            .filter((n) => n.notebookId === nb.id)
+            .map((n) => n.id),
+        ]);
+        setNotes((prev) => prev.filter((n) => n.notebookId !== nb.id));
+        setTrashedNotes((prev) => prev.filter((n) => n.notebookId !== nb.id));
+        if (selectedNoteId && linkedIds.has(selectedNoteId)) {
+          handleCloseTab(selectedNoteId);
+        }
+      } else {
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.notebookId === nb.id ? { ...n, notebookId: null } : n
+          )
+        );
+        setTrashedNotes((prev) =>
+          prev.map((n) =>
+            n.notebookId === nb.id ? { ...n, notebookId: null } : n
+          )
+        );
       }
     } catch {
       setError(PORTAL_MESSAGES.notes.errors.deleteNotebook);
@@ -377,16 +663,17 @@ export default function NotesPage() {
     if (selectedNoteId === DRAFT_NOTE_ID) return;
 
     setError(null);
-    const now = new Date().toISOString();
+    const now = new Date();
     const draft: DecryptedNote = {
       id: DRAFT_NOTE_ID,
       notebookId: navView === "notebooks" ? selectedNotebookId : null,
-      title: PORTAL_MESSAGES.notes.defaults.untitledNote,
+      title: formatDefaultNoteTitle(now),
       isFavorite: false,
       isPinned: false,
       isArchived: false,
+      isReadonly: false,
       position: 0,
-      updatedAt: now,
+      updatedAt: now.toISOString(),
     };
 
     setDraftNote(draft);
@@ -406,7 +693,7 @@ export default function NotesPage() {
       const resolvedTitle =
         titleOverride?.trim() ||
         canvasTitleRef.current.trim() ||
-        PORTAL_MESSAGES.notes.defaults.untitledNote;
+        formatDefaultNoteTitle();
 
       const encTitle = await encryptText(resolvedTitle, masterKey);
       const body = JSON.stringify({
@@ -452,6 +739,12 @@ export default function NotesPage() {
       draftNoteRef.current = null;
       setDraftNote(null);
       setNotes((prev) => sortNotes([decrypted, ...prev]));
+      setOpenTabIds((prev) => {
+        if (prev.includes(DRAFT_NOTE_ID)) {
+          return prev.map((id) => (id === DRAFT_NOTE_ID ? decrypted.id : id));
+        }
+        return prev.includes(decrypted.id) ? prev : [...prev, decrypted.id];
+      });
 
       if (selectedNoteId === DRAFT_NOTE_ID) {
         skipNextContentLoadRef.current = true;
@@ -643,7 +936,10 @@ export default function NotesPage() {
     }
   }
 
-  async function handlePatchNoteFlags( note: DecryptedNote, patch: { isPinned?: boolean; isFavorite?: boolean } ) {
+  async function handlePatchNoteFlags(
+    note: DecryptedNote,
+    patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean }
+  ) {
     if (note.id === DRAFT_NOTE_ID) {
       setDraftNote((prev) => {
         const updated = prev ? { ...prev, ...patch } : null;
@@ -694,11 +990,57 @@ export default function NotesPage() {
         return;
       }
       setNotes((prev) => prev.filter((n) => n.id !== note.id));
-      if (selectedNoteId === note.id) {
-        selectNote(null);
-      }
+      setTrashedNotes((prev) => sortNotes([note, ...prev.filter((n) => n.id !== note.id)]));
+      handleCloseTab(note.id);
     } catch {
       setError(PORTAL_MESSAGES.notes.errors.deleteNote);
+    }
+  }
+
+  function requestPermanentDeleteNote(note: DecryptedNote) {
+    if (note.id === DRAFT_NOTE_ID) {
+      selectNote(null);
+      return;
+    }
+    setPendingDelete({ kind: "note-permanent", item: note });
+  }
+
+  async function executePermanentDeleteNote(note: DecryptedNote) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/notes/${note.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || PORTAL_MESSAGES.notes.errors.deleteNote);
+        return;
+      }
+      setNotes((prev) => prev.filter((n) => n.id !== note.id));
+      setTrashedNotes((prev) => prev.filter((n) => n.id !== note.id));
+      handleCloseTab(note.id);
+    } catch {
+      setError(PORTAL_MESSAGES.notes.errors.deleteNote);
+    }
+  }
+
+  async function handleRestoreNote(note: DecryptedNote) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/notes/${note.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deletedAt: null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || PORTAL_MESSAGES.notes.errors.updateNote);
+        return;
+      }
+      setTrashedNotes((prev) => prev.filter((n) => n.id !== note.id));
+      setNotes((prev) => sortNotes([note, ...prev]));
+    } catch {
+      setError(PORTAL_MESSAGES.notes.errors.updateNote);
     }
   }
 
@@ -706,8 +1048,18 @@ export default function NotesPage() {
     if (!pendingDelete) return;
     setConfirmLoading(true);
     try {
-      if (pendingDelete.kind === "notebook") {
-        await executeDeleteNotebook(pendingDelete.item);
+      if (pendingDelete.kind === "notebook-trash") {
+        await executeSoftDeleteNotebook(
+          pendingDelete.item,
+          affectLinkedNotes
+        );
+      } else if (pendingDelete.kind === "notebook-permanent") {
+        await executePermanentDeleteNotebook(
+          pendingDelete.item,
+          affectLinkedNotes
+        );
+      } else if (pendingDelete.kind === "note-permanent") {
+        await executePermanentDeleteNote(pendingDelete.item);
       } else {
         await executeSoftDeleteNote(pendingDelete.item);
       }
@@ -759,49 +1111,65 @@ export default function NotesPage() {
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-card text-foreground font-sans">
-      <IconRail
-        navView={navView}
-        username={user.username}
-        isSidebarCollapsed={isSidebarCollapsed}
-        isMobileOpen={isMobileMenuOpen}
-        onCloseMobile={() => setIsMobileMenuOpen(false)}
-        onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
-        onSelectView={handleSelectView}
-        onLogout={handleLogout}
-      />
+      {!isFocusMode && (
+        <>
+          <IconRail
+            navView={navView}
+            username={user.username}
+            isSidebarCollapsed={isSidebarCollapsed}
+            isMobileOpen={isMobileMenuOpen}
+            onCloseMobile={() => setIsMobileMenuOpen(false)}
+            onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
+            onSelectView={handleSelectView}
+            onLogout={handleLogout}
+          />
 
-      <ListSidebar
-        isCollapsed={isSidebarCollapsed}
-        hasSelectedNote={selectedNote !== null}
-        creatingNote={creatingNote}
-        onCreateNote={handleCreateNote}
-        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-        width={sidebarWidth}
-        onWidthChange={setSidebarWidth}
-        navView={navView}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        loadingWorkspace={loadingWorkspace}
-        notebooks={filteredNotebooks}
-        noteCountByNotebook={noteCountByNotebook}
-        selectedNotebook={selectedNotebook}
-        onSelectNotebook={setSelectedNotebookId}
-        onCreateNotebook={handleCreateNotebook}
-        onRenameNotebook={handleRenameNotebook}
-        onTogglePinNotebook={handleTogglePinNotebook}
-        onDeleteNotebook={requestDeleteNotebook}
-        pinnedNotes={pinnedNotes}
-        regularNotes={regularNotes}
-        selectedNoteId={selectedNoteId}
-        onSelectNote={selectNote}
-        onRenameNote={handleRenameNote}
-        onPatchNoteFlags={handlePatchNoteFlags}
-        onSoftDeleteNote={requestSoftDeleteNote}
-      />
+          <ListSidebar
+            isCollapsed={isSidebarCollapsed}
+            hasSelectedNote={selectedNote !== null}
+            creatingNote={creatingNote}
+            onCreateNote={handleCreateNote}
+            onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+            width={sidebarWidth}
+            onWidthChange={setSidebarWidth}
+            navView={navView}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            loadingWorkspace={loadingWorkspace}
+            notebooks={filteredNotebooks}
+            noteCountByNotebook={noteCountByNotebook}
+            selectedNotebook={selectedNotebook}
+            onSelectNotebook={setSelectedNotebookId}
+            onCreateNotebook={handleCreateNotebook}
+            onRenameNotebook={handleRenameNotebook}
+            onTogglePinNotebook={handleTogglePinNotebook}
+            onAddNoteToNotebook={handleAddNoteToNotebook}
+            onSoftDeleteNotebook={requestSoftDeleteNotebook}
+            onPermanentDeleteNotebook={requestPermanentDeleteNotebook}
+            onRestoreNotebook={handleRestoreNotebook}
+            pinnedNotes={pinnedNotes}
+            regularNotes={regularNotes}
+            trashedNotes={trashedNotes}
+            trashedNotebooks={trashedNotebooks}
+            onSelectTrashedNote={selectNote}
+            onRestoreNote={handleRestoreNote}
+            onPermanentDeleteNote={requestPermanentDeleteNote}
+            selectedNoteId={selectedNoteId}
+            onSelectNote={selectNote}
+            onRenameNote={handleRenameNote}
+            onPatchNoteFlags={handlePatchNoteFlags}
+            onSoftDeleteNote={requestSoftDeleteNote}
+          />
+        </>
+      )}
 
       <EditorPane
         editorKey={editorSessionKey}
         selectedNote={selectedNote}
+        openTabs={openTabs}
+        onSelectTab={selectNote}
+        onCloseTab={handleCloseTab}
+        onReorderTabs={handleReorderTabs}
         notebooks={notebooks}
         canvasTitle={canvasTitle}
         onCanvasTitleChange={setCanvasTitle}
@@ -820,27 +1188,44 @@ export default function NotesPage() {
         onMoveNote={handleMoveNote}
         onPatchNoteFlags={handlePatchNoteFlags}
         onSoftDeleteNote={requestSoftDeleteNote}
+        isFocusMode={isFocusMode}
+        onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
       />
 
       <ConfirmModal
         open={pendingDelete !== null}
         title={
-          pendingDelete?.kind === "notebook"
-            ? PORTAL_MESSAGES.notes.confirmDelete.notebookTitle
-            : PORTAL_MESSAGES.notes.confirmDelete.noteTitle
+          pendingDelete?.kind === "notebook-trash"
+            ? "Move notebook to bin?"
+            : pendingDelete?.kind === "notebook-permanent"
+              ? "Delete notebook permanently?"
+              : pendingDelete?.kind === "note-permanent"
+                ? "Delete note permanently?"
+                : PORTAL_MESSAGES.notes.confirmDelete.noteTitle
         }
         message={
-          pendingDelete?.kind === "notebook"
-            ? PORTAL_MESSAGES.notes.confirmDelete.notebookMessage(
-                pendingDelete.item.name
-              )
-            : pendingDelete
-              ? PORTAL_MESSAGES.notes.confirmDelete.noteMessage(
-                  pendingDelete.item.title
-                )
-              : ""
+          pendingDelete?.kind === "notebook-trash"
+            ? `Move "${pendingDelete.item.name}" to the bin? You can restore it later.`
+            : pendingDelete?.kind === "notebook-permanent"
+              ? `Permanently delete "${pendingDelete.item.name}"? This action cannot be undone.`
+              : pendingDelete?.kind === "note-permanent"
+                ? `Permanently delete "${pendingDelete.item.title}"? This action cannot be undone.`
+                : pendingDelete
+                  ? PORTAL_MESSAGES.notes.confirmDelete.noteMessage(
+                      pendingDelete.item.title
+                    )
+                  : ""
         }
-        confirmLabel={PORTAL_MESSAGES.notes.confirmDelete.confirmLabel}
+        confirmLabel={
+          pendingDelete?.kind === "note-permanent" ||
+          pendingDelete?.kind === "notebook-permanent"
+            ? "Delete permanently"
+            : pendingDelete?.kind === "notebook-trash"
+              ? "Move to bin"
+              : PORTAL_MESSAGES.notes.confirmDelete.confirmLabel
+        }
         cancelLabel={PORTAL_MESSAGES.notes.confirmDelete.cancelLabel}
         variant="danger"
         loading={confirmLoading}
@@ -848,7 +1233,24 @@ export default function NotesPage() {
         onCancel={() => {
           if (!confirmLoading) setPendingDelete(null);
         }}
-      />
+      >
+        {(pendingDelete?.kind === "notebook-trash" ||
+          pendingDelete?.kind === "notebook-permanent") && (
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-white/10 bg-rail/60 p-3 text-xs text-text-soft transition hover:border-white/20">
+            <input
+              type="checkbox"
+              checked={affectLinkedNotes}
+              onChange={(e) => setAffectLinkedNotes(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-accent cursor-pointer"
+            />
+            <span>
+              {pendingDelete.kind === "notebook-trash"
+                ? "Also move all notes inside this notebook to the bin"
+                : "Also permanently delete all notes inside this notebook"}
+            </span>
+          </label>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

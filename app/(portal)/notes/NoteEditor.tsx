@@ -69,6 +69,7 @@ import {
 
 type NoteEditorProps = {
   initialContent: JSONContent | null;
+  readOnly?: boolean;
   onChange: (jsonString: string) => void;
   onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
   editorRef?: React.MutableRefObject<Editor | null>;
@@ -147,6 +148,7 @@ function ToolbarDivider() {
 
 export function NoteEditor({
   initialContent,
+  readOnly = false,
   onChange,
   onHistoryChange,
   editorRef,
@@ -257,12 +259,13 @@ export function NoteEditor({
     },
   });
 
-  // Expose editor instance to EditorPane so header Undo/Redo buttons work.
+  // Expose editor instance and sync readOnly state.
   useEffect(() => {
     if (editorRef) {
       editorRef.current = editor ?? null;
     }
     if (editor) {
+      editor.setEditable(!readOnly);
       onHistoryChange?.({
         canUndo: editor.can().undo(),
         canRedo: editor.can().redo(),
@@ -273,7 +276,7 @@ export function NoteEditor({
         editorRef.current = null;
       }
     };
-  }, [editor, editorRef, onHistoryChange]);
+  }, [editor, editorRef, onHistoryChange, readOnly]);
 
   // Track viewport size for mobile-centered popovers.
   useEffect(() => {

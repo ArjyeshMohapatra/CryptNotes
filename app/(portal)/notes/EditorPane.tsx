@@ -5,9 +5,15 @@ import type { Editor, JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
   ArrowLeft,
+  CheckCheck,
+  Clock,
   FileText,
   FolderInput,
   Loader2,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pin,
   Plus,
   Redo2,
@@ -26,6 +32,10 @@ import { NoteEditor } from "./NoteEditor";
 type EditorPaneProps = {
   editorKey: string;
   selectedNote: DecryptedNote | null;
+  openTabs: DecryptedNote[];
+  onSelectTab: (note: DecryptedNote) => void;
+  onCloseTab: (noteId: string) => void;
+  onReorderTabs: (fromId: string, toId: string) => void;
   notebooks: DecryptedNotebook[];
   canvasTitle: string;
   onCanvasTitleChange: (title: string) => void;
@@ -48,14 +58,22 @@ type EditorPaneProps = {
   onMoveNote: (noteId: string, notebookId: string | null) => void;
   onPatchNoteFlags: (
     note: DecryptedNote,
-    patch: { isPinned?: boolean; isFavorite?: boolean }
+    patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean }
   ) => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
+  isFocusMode: boolean;
+  onToggleFocusMode: () => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
 };
 
 export function EditorPane({
   editorKey,
   selectedNote,
+  openTabs,
+  onSelectTab,
+  onCloseTab,
+  onReorderTabs,
   notebooks,
   canvasTitle,
   onCanvasTitleChange,
@@ -74,6 +92,10 @@ export function EditorPane({
   onMoveNote,
   onPatchNoteFlags,
   onSoftDeleteNote,
+  isFocusMode,
+  onToggleFocusMode,
+  isFullscreen,
+  onToggleFullscreen,
 }: EditorPaneProps) {
   const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
   const canvasTitleRef = useRef(canvasTitle);
@@ -85,11 +107,65 @@ export function EditorPane({
     hasContent: false,
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [dragTabId, setDragTabId] = useState<string | null>(null);
+  const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState({
     canUndo: false,
     canRedo: false,
   });
   const editorRef = useRef<Editor | null>(null);
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+  const tabScrollRafRef = useRef<number | null>(null);
+  const tabScrollSpeedRef = useRef(0);
+
+  const stopTabAutoScroll = useCallback(() => {
+    tabScrollSpeedRef.current = 0;
+    if (tabScrollRafRef.current !== null) {
+      cancelAnimationFrame(tabScrollRafRef.current);
+      tabScrollRafRef.current = null;
+    }
+  }, []);
+
+  const handleTabStripDragOver = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const el = tabStripRef.current;
+      if (!el) return;
+
+      const rect = el.getBoundingClientRect();
+      const edgeZone = 48;
+      const maxSpeed = 14;
+
+      if (e.clientX < rect.left + edgeZone) {
+        const ratio = Math.min(1, (rect.left + edgeZone - e.clientX) / edgeZone);
+        tabScrollSpeedRef.current = -Math.max(2, ratio * maxSpeed);
+      } else if (e.clientX > rect.right - edgeZone) {
+        const ratio = Math.min(1, (e.clientX - (rect.right - edgeZone)) / edgeZone);
+        tabScrollSpeedRef.current = Math.max(2, ratio * maxSpeed);
+      } else {
+        stopTabAutoScroll();
+        return;
+      }
+
+      if (tabScrollRafRef.current === null) {
+        const step = () => {
+          const strip = tabStripRef.current;
+          if (!strip || tabScrollSpeedRef.current === 0) {
+            tabScrollRafRef.current = null;
+            return;
+          }
+          strip.scrollLeft += tabScrollSpeedRef.current;
+          tabScrollRafRef.current = requestAnimationFrame(step);
+        };
+        tabScrollRafRef.current = requestAnimationFrame(step);
+      }
+    },
+    [stopTabAutoScroll]
+  );
+
+  useEffect(() => {
+    return () => stopTabAutoScroll();
+  }, [stopTabAutoScroll]);
   const hasBodyContent =
     bodyContentState.key === editorKey && bodyContentState.hasContent;
 
@@ -280,18 +356,93 @@ export function EditorPane({
             )}
           </button>
 
-          {selectedNote && (
-            <div className="hidden h-8 max-w-[260px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-card px-3 text-xs text-btn-light md:flex">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
-              <span className="truncate">{selectedNote.title}</span>
-              <button
-                type="button"
-                onClick={onCloseNote}
-                aria-label="Close note tab"
-                className="text-faint hover:text-white cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
+          {openTabs.length > 0 && (
+            <div
+              ref={tabStripRef}
+              onDragOver={handleTabStripDragOver}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  stopTabAutoScroll();
+                }
+              }}
+              onDrop={stopTabAutoScroll}
+              className="cryptnotes-scroll-x hidden min-w-0 flex-1 items-end gap-1 overflow-x-auto md:flex"
+            >
+              {openTabs.map((tab) => {
+                const isActive = tab.id === selectedNote?.id;
+                const isDragOver =
+                  dragOverTabId === tab.id && dragTabId !== tab.id;
+                return (
+                  <div
+                    key={tab.id}
+                    draggable
+                    onDragStart={(e) => {
+                      setDragTabId(tab.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", tab.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverTabId !== tab.id) {
+                        setDragOverTabId(tab.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverTabId === tab.id) {
+                        setDragOverTabId(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const fromId =
+                        dragTabId || e.dataTransfer.getData("text/plain");
+                      if (fromId && fromId !== tab.id) {
+                        onReorderTabs(fromId, tab.id);
+                      }
+                      setDragTabId(null);
+                      setDragOverTabId(null);
+                      stopTabAutoScroll();
+                    }}
+                    onDragEnd={() => {
+                      setDragTabId(null);
+                      setDragOverTabId(null);
+                      stopTabAutoScroll();
+                    }}
+                    className={`group flex h-8 max-w-[200px] shrink-0 items-center gap-2 rounded-t-md border border-b-0 px-3 text-xs transition select-none cursor-grab active:cursor-grabbing ${
+                      isActive
+                        ? "border-white/10 bg-card text-btn-light"
+                        : "border-transparent bg-transparent text-subtle hover:bg-white/5 hover:text-white"
+                    } ${isDragOver ? "border-l-2 border-l-accent" : ""} ${
+                      dragTabId === tab.id ? "opacity-50" : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectTab(tab)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
+                    >
+                      <FileText
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          isActive ? "text-accent" : "text-faint"
+                        }`}
+                      />
+                      <span className="truncate">{tab.title}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCloseTab(tab.id);
+                      }}
+                      aria-label={`Close ${tab.title}`}
+                      className="shrink-0 text-faint hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -444,6 +595,7 @@ export function EditorPane({
             <NoteEditor
               key={editorKey}
               initialContent={noteContent}
+              readOnly={selectedNote.isReadonly}
               onChange={handleContentChange}
               onHistoryChange={setHistoryState}
               editorRef={editorRef}
@@ -466,9 +618,11 @@ export function EditorPane({
                     <input
                       type="text"
                       value={canvasTitle}
+                      readOnly={selectedNote.isReadonly}
                       onChange={(e) => onCanvasTitleChange(e.target.value)}
                       onBlur={() => {
                         if (
+                          !selectedNote.isReadonly &&
                           !savingTitle &&
                           canvasTitle.trim() &&
                           canvasTitle.trim() !== selectedNote.title
@@ -483,6 +637,11 @@ export function EditorPane({
 
                   {/* Inline Notebook Assignment */}
                   <div className="flex shrink-0 items-center gap-2.5 text-xs text-subtle">
+                    {selectedNote.isReadonly && (
+                      <span className="rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                        Read-only
+                      </span>
+                    )}
                     {savingTitle && (
                       <span className="text-accent">
                         {PORTAL_MESSAGES.common.saving}
@@ -548,10 +707,12 @@ export function EditorPane({
 
       {/* Bottom Status Bar (desktop only) */}
       <footer className="order-3 hidden h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint md:flex">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {selectedNote && statusLabel && (
             <span
-              className={
+              title={statusLabel}
+              aria-label={statusLabel}
+              className={`inline-flex items-center justify-center rounded p-1 ${
                 saveStatus === "error"
                   ? "text-red-300"
                   : saveStatus === "dirty"
@@ -559,11 +720,61 @@ export function EditorPane({
                     : saveStatus === "saving"
                       ? "text-accent"
                       : "text-emerald-300"
-              }
+              }`}
             >
-              {statusLabel}
+              {saveStatus === "saved" ? (
+                <CheckCheck className="h-3.5 w-3.5" />
+              ) : saveStatus === "dirty" ? (
+                <Clock className="h-3.5 w-3.5" />
+              ) : saveStatus === "saving" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5" />
+              )}
             </span>
           )}
+          <button
+            type="button"
+            onClick={onToggleFocusMode}
+            title={isFocusMode ? "Show sidebars" : "Hide sidebars (Focus mode)"}
+            aria-label={isFocusMode ? "Show sidebars" : "Hide sidebars"}
+            aria-pressed={isFocusMode}
+            className={`rounded p-1 transition cursor-pointer ${
+              isFocusMode
+                ? "bg-white/10 text-accent"
+                : "text-faint hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            {isFocusMode ? (
+              <PanelLeftOpen className="h-3.5 w-3.5" />
+            ) : (
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            title={
+              isFullscreen
+                ? "Exit fullscreen focus mode"
+                : "Fullscreen focus mode"
+            }
+            aria-label={
+              isFullscreen ? "Exit fullscreen" : "Enter fullscreen focus mode"
+            }
+            aria-pressed={isFullscreen}
+            className={`rounded p-1 transition cursor-pointer ${
+              isFullscreen
+                ? "bg-white/10 text-accent"
+                : "text-faint hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+          </button>
         </div>
         <div className="flex min-w-0 items-center gap-3">
           {selectedNote && (

@@ -4,27 +4,32 @@ import {
   type CSSProperties,
   FormEvent,
   type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 import {
   BookMarked,
+  BookOpen,
   Check,
+  FilePenLine,
   Loader2,
   Menu,
   Pencil,
   Pin,
   Plus,
+  RotateCcw,
   Search,
   Star,
   Trash2,
   X,
 } from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook, NavView } from "./models";
-import { formatRelativeTime } from "./utils";
+import { formatRelativeTime, groupNotesByDate } from "./utils";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
-export const DEFAULT_SIDEBAR_WIDTH = 256;
-export const MAX_SIDEBAR_WIDTH = 384;
+export const DEFAULT_SIDEBAR_WIDTH = 300;
+export const MAX_SIDEBAR_WIDTH = 480;
 
 type ListSidebarProps = {
   isCollapsed: boolean;
@@ -45,13 +50,21 @@ type ListSidebarProps = {
   onCreateNotebook: (name: string, description: string) => Promise<boolean>;
   onRenameNotebook: (id: string, name: string) => Promise<boolean>;
   onTogglePinNotebook: (nb: DecryptedNotebook) => void;
-  onDeleteNotebook: (nb: DecryptedNotebook) => void;
+  onAddNoteToNotebook: (notebookId: string) => void;
+  onSoftDeleteNotebook: (nb: DecryptedNotebook) => void;
+  onPermanentDeleteNotebook: (nb: DecryptedNotebook) => void;
+  onRestoreNotebook: (nb: DecryptedNotebook) => void;
   pinnedNotes: DecryptedNote[];
   regularNotes: DecryptedNote[];
+  trashedNotes: DecryptedNote[];
+  trashedNotebooks: DecryptedNotebook[];
+  onSelectTrashedNote: (note: DecryptedNote) => void;
+  onRestoreNote: (note: DecryptedNote) => void;
+  onPermanentDeleteNote: (note: DecryptedNote) => void;
   selectedNoteId: string | null;
   onSelectNote: (note: DecryptedNote) => void;
   onRenameNote: (noteId: string, title: string) => Promise<boolean>;
-  onPatchNoteFlags: ( note: DecryptedNote, patch: { isPinned?: boolean; isFavorite?: boolean } ) => void;
+  onPatchNoteFlags: ( note: DecryptedNote, patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean } ) => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
 };
 
@@ -74,9 +87,17 @@ export function ListSidebar({
   onCreateNotebook,
   onRenameNotebook,
   onTogglePinNotebook,
-  onDeleteNotebook,
+  onAddNoteToNotebook,
+  onSoftDeleteNotebook,
+  onPermanentDeleteNotebook,
+  onRestoreNotebook,
   pinnedNotes,
   regularNotes,
+  trashedNotes,
+  trashedNotebooks,
+  onSelectTrashedNote,
+  onRestoreNote,
+  onPermanentDeleteNote,
   selectedNoteId,
   onSelectNote,
   onRenameNote,
@@ -96,6 +117,91 @@ export function ListSidebar({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteTitle, setEditingNoteTitle] = useState("");
   const [isResizing, setIsResizing] = useState(false);
+
+  const [contextMenu, setContextMenu] = useState<
+    | { kind: "note"; item: DecryptedNote; top: number; left: number }
+    | { kind: "trashed-note"; item: DecryptedNote; top: number; left: number }
+    | { kind: "notebook"; item: DecryptedNotebook; top: number; left: number }
+    | {
+        kind: "trashed-notebook";
+        item: DecryptedNotebook;
+        top: number;
+        left: number;
+      }
+    | null
+  >(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    function handleMouseDown(e: MouseEvent) {
+      if (contextMenuRef.current?.contains(e.target as Node)) return;
+      setContextMenu(null);
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setContextMenu(null);
+    }
+    document.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    };
+  }, []);
+
+  function clampMenuPos(clientX: number, clientY: number, menuHeight = 280) {
+    const menuWidth = 208;
+    return {
+      left: Math.min(clientX, Math.max(8, window.innerWidth - menuWidth - 8)),
+      top: Math.min(clientY, Math.max(8, window.innerHeight - menuHeight - 8)),
+    };
+  }
+
+  function openNoteMenu(note: DecryptedNote, clientX: number, clientY: number) {
+    setContextMenu({ kind: "note", item: note, ...clampMenuPos(clientX, clientY) });
+  }
+
+  function openTrashedNoteMenu(note: DecryptedNote, clientX: number, clientY: number) {
+    setContextMenu({
+      kind: "trashed-note",
+      item: note,
+      ...clampMenuPos(clientX, clientY, 120),
+    });
+  }
+
+  function openNotebookMenu(nb: DecryptedNotebook, clientX: number, clientY: number) {
+    setContextMenu({
+      kind: "notebook",
+      item: nb,
+      ...clampMenuPos(clientX, clientY, 260),
+    });
+  }
+
+  function openTrashedNotebookMenu(
+    nb: DecryptedNotebook,
+    clientX: number,
+    clientY: number
+  ) {
+    setContextMenu({
+      kind: "trashed-notebook",
+      item: nb,
+      ...clampMenuPos(clientX, clientY, 120),
+    });
+  }
+
+  function clearLongPress() {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }
 
   async function handleNotebookSubmit(e: FormEvent) {
     e.preventDefault();
@@ -138,7 +244,22 @@ export function ListSidebar({
     return (
       <li
         key={note.id}
-        className={`group flex items-center gap-1.5 px-3 py-2 text-[13px] transition ${
+        onContextMenu={(e) => {
+          e.preventDefault();
+          openNoteMenu(note, e.clientX, e.clientY);
+        }}
+        onTouchStart={(e) => {
+          const touch = e.touches[0];
+          if (!touch) return;
+          clearLongPress();
+          longPressTimerRef.current = setTimeout(() => {
+            openNoteMenu(note, touch.clientX, touch.clientY);
+          }, 500);
+        }}
+        onTouchMove={clearLongPress}
+        onTouchEnd={clearLongPress}
+        onTouchCancel={clearLongPress}
+        className={`group flex h-9 items-center gap-1.5 px-3 text-[13px] transition ${
           isSelected ? "bg-hover-active text-white" : "text-text-soft hover:bg-white/4 hover:text-white" }`}>
         {isEditing ? (
           <form
@@ -188,7 +309,7 @@ export function ListSidebar({
               </span>
             </button>
 
-            <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+            <div className="hidden h-6 shrink-0 items-center gap-0.5 group-hover:flex">
               <button
                 type="button"
                 onClick={() => onPatchNoteFlags(note, { isPinned: !note.isPinned })}
@@ -314,6 +435,91 @@ export function ListSidebar({
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             {PORTAL_MESSAGES.common.decrypting}
           </div>
+        ) : navView === "bin" ? (
+          <div>
+            <div>
+              <div className="px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
+                Notes
+              </div>
+              {trashedNotes.length === 0 ? (
+                <p className="px-3 py-3 text-xs text-faint">
+                  No deleted notes.
+                </p>
+              ) : (
+                <ul>
+                  {trashedNotes.map((note) => (
+                    <li
+                      key={note.id}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        openTrashedNoteMenu(note, e.clientX, e.clientY);
+                      }}
+                      onTouchStart={(e) => {
+                        const touch = e.touches[0];
+                        if (!touch) return;
+                        clearLongPress();
+                        longPressTimerRef.current = setTimeout(() => {
+                          openTrashedNoteMenu(note, touch.clientX, touch.clientY);
+                        }, 500);
+                      }}
+                      onTouchMove={clearLongPress}
+                      onTouchEnd={clearLongPress}
+                      onTouchCancel={clearLongPress}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectTrashedNote(note)}
+                        className={`flex h-9 w-full items-center justify-between gap-2 px-3 text-left text-[13px] transition cursor-pointer ${
+                          note.id === selectedNoteId
+                            ? "bg-hover-active text-white"
+                            : "text-text-soft hover:bg-white/4 hover:text-white"
+                        }`}
+                      >
+                        <span className="truncate">{note.title}</span>
+                        <span className="shrink-0 text-[11px] text-faint">
+                          {formatRelativeTime(note.updatedAt)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {trashedNotebooks.length > 0 && (
+              <div>
+                <div className="border-t border-white/5 px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
+                  Notebooks
+                </div>
+                <ul>
+                  {trashedNotebooks.map((nb) => (
+                    <li
+                      key={nb.id}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        openTrashedNotebookMenu(nb, e.clientX, e.clientY);
+                      }}
+                      onTouchStart={(e) => {
+                        const touch = e.touches[0];
+                        if (!touch) return;
+                        clearLongPress();
+                        longPressTimerRef.current = setTimeout(() => {
+                          openTrashedNotebookMenu(nb, touch.clientX, touch.clientY);
+                        }, 500);
+                      }}
+                      onTouchMove={clearLongPress}
+                      onTouchEnd={clearLongPress}
+                      onTouchCancel={clearLongPress}
+                      className="flex h-9 items-center gap-2 px-3 text-[13px] text-text-soft transition hover:bg-white/4 hover:text-white cursor-context-menu"
+                    >
+                      <BookMarked className="h-3.5 w-3.5 shrink-0 text-subtle" />
+                      <span className="truncate">{nb.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         ) : navView === "notebooks" && !selectedNotebook ? (
           <div>
             <div className="flex items-center justify-between px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-accent">
@@ -378,7 +584,22 @@ export function ListSidebar({
                   return (
                     <li
                       key={nb.id}
-                      className="group flex items-center gap-1.5 px-3 py-2 text-[13px] text-text-soft hover:bg-white/4 hover:text-white"
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        openNotebookMenu(nb, e.clientX, e.clientY);
+                      }}
+                      onTouchStart={(e) => {
+                        const touch = e.touches[0];
+                        if (!touch) return;
+                        clearLongPress();
+                        longPressTimerRef.current = setTimeout(() => {
+                          openNotebookMenu(nb, touch.clientX, touch.clientY);
+                        }, 500);
+                      }}
+                      onTouchMove={clearLongPress}
+                      onTouchEnd={clearLongPress}
+                      onTouchCancel={clearLongPress}
+                      className="group flex h-9 items-center gap-1.5 px-3 text-[13px] text-text-soft hover:bg-white/4 hover:text-white"
                     >
                       {isEditing ? (
                         <form
@@ -431,7 +652,7 @@ export function ListSidebar({
                               {count}
                             </span>
                           </button>
-                          <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                          <div className="hidden h-6 shrink-0 items-center gap-0.5 group-hover:flex">
                             <button
                               type="button"
                               onClick={() => onTogglePinNotebook(nb)}
@@ -457,8 +678,8 @@ export function ListSidebar({
                             </button>
                             <button
                               type="button"
-                              onClick={() => onDeleteNotebook(nb)}
-                              title={PORTAL_MESSAGES.common.delete}
+                              onClick={() => onSoftDeleteNotebook(nb)}
+                              title="Move to bin"
                               className="rounded p-1 text-subtle hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -494,19 +715,28 @@ export function ListSidebar({
             )}
 
             <div>
-              <div className="px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
-                {navView === "favorites"
-                  ? PORTAL_MESSAGES.notes.sections.favorites
-                  : selectedNotebook
-                    ? selectedNotebook.name
-                    : PORTAL_MESSAGES.notes.sections.notes}
-              </div>
               {regularNotes.length === 0 && pinnedNotes.length === 0 ? (
-                <p className="px-3 py-4 text-xs text-faint">
-                  {PORTAL_MESSAGES.notes.empty.noNotes}
-                </p>
+                <div>
+                  <div className="px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
+                    {navView === "favorites"
+                      ? PORTAL_MESSAGES.notes.sections.favorites
+                      : selectedNotebook
+                        ? selectedNotebook.name
+                        : PORTAL_MESSAGES.notes.sections.notes}
+                  </div>
+                  <p className="px-3 py-4 text-xs text-faint">
+                    {PORTAL_MESSAGES.notes.empty.noNotes}
+                  </p>
+                </div>
               ) : (
-                <ul>{regularNotes.map(renderNoteRow)}</ul>
+                groupNotesByDate(regularNotes).map((group) => (
+                  <div key={group.label}>
+                    <div className="border-t border-white/5 px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
+                      {group.label}
+                    </div>
+                    <ul>{group.notes.map(renderNoteRow)}</ul>
+                  </div>
+                ))
               )}
             </div>
           </div>
@@ -572,6 +802,301 @@ export function ListSidebar({
           }`}
         />
       </div>
+
+      {/* Unified context menu (right-click on desktop, long-press on mobile) */}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          style={{ top: contextMenu.top, left: contextMenu.left }}
+          className="fixed z-50 w-52 rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
+        >
+          {contextMenu.kind === "note" && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSelectNote(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-subtle" />
+                <span>Open</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onPatchNoteFlags(contextMenu.item, {
+                    isPinned: !contextMenu.item.isPinned,
+                  });
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Pin className="h-3.5 w-3.5 text-subtle" />
+                  <span>
+                    {contextMenu.item.isPinned
+                      ? PORTAL_MESSAGES.common.unpin
+                      : PORTAL_MESSAGES.common.pin}
+                  </span>
+                </span>
+                {contextMenu.item.isPinned && (
+                  <Check className="h-3.5 w-3.5 text-accent" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onPatchNoteFlags(contextMenu.item, {
+                    isReadonly: !contextMenu.item.isReadonly,
+                  });
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <FilePenLine className="h-3.5 w-3.5 text-subtle" />
+                  <span>Read only</span>
+                </span>
+                {contextMenu.item.isReadonly && (
+                  <Check className="h-3.5 w-3.5 text-accent" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onPatchNoteFlags(contextMenu.item, {
+                    isFavorite: !contextMenu.item.isFavorite,
+                  });
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Star className="h-3.5 w-3.5 text-subtle" />
+                  <span>
+                    {contextMenu.item.isFavorite
+                      ? PORTAL_MESSAGES.common.unfavorite
+                      : PORTAL_MESSAGES.common.favorite}
+                  </span>
+                </span>
+                {contextMenu.item.isFavorite && (
+                  <Check className="h-3.5 w-3.5 text-accent" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setEditingNoteId(contextMenu.item.id);
+                  setEditingNoteTitle(contextMenu.item.title);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <Pencil className="h-3.5 w-3.5 text-subtle" />
+                <span>{PORTAL_MESSAGES.common.rename}</span>
+              </button>
+
+              <div className="my-1 border-t border-white/10" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSoftDeleteNote(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-300 hover:bg-red-500/20 hover:text-red-200 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Move to bin</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onPermanentDeleteNote(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete permanently</span>
+              </button>
+            </>
+          )}
+
+          {contextMenu.kind === "trashed-note" && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onRestoreNote(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-accent" />
+                <span>Restore</span>
+              </button>
+
+              <div className="my-1 border-t border-white/10" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onPermanentDeleteNote(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete permanently</span>
+              </button>
+            </>
+          )}
+
+          {contextMenu.kind === "notebook" && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSelectNotebook(contextMenu.item.id);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-subtle" />
+                <span>Open</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onAddNoteToNotebook(contextMenu.item.id);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5 text-accent" />
+                <span>Add note</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onTogglePinNotebook(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Pin className="h-3.5 w-3.5 text-subtle" />
+                  <span>
+                    {contextMenu.item.isPinned
+                      ? PORTAL_MESSAGES.common.unpin
+                      : PORTAL_MESSAGES.common.pin}
+                  </span>
+                </span>
+                {contextMenu.item.isPinned && (
+                  <Check className="h-3.5 w-3.5 text-accent" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setEditingNotebookId(contextMenu.item.id);
+                  setEditingNotebookName(contextMenu.item.name);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <Pencil className="h-3.5 w-3.5 text-subtle" />
+                <span>{PORTAL_MESSAGES.common.rename}</span>
+              </button>
+
+              <div className="my-1 border-t border-white/10" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSoftDeleteNotebook(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-300 hover:bg-red-500/20 hover:text-red-200 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Move to bin</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onPermanentDeleteNotebook(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete permanently</span>
+              </button>
+            </>
+          )}
+
+          {contextMenu.kind === "trashed-notebook" && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onRestoreNotebook(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-accent" />
+                <span>Restore</span>
+              </button>
+
+              <div className="my-1 border-t border-white/10" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onPermanentDeleteNotebook(contextMenu.item);
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete permanently</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </aside>
   );
 }
