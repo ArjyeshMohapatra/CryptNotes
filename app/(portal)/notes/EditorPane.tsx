@@ -75,6 +75,7 @@ export function EditorPane({
   const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
   const canvasTitleRef = useRef(canvasTitle);
   const latestContentRef = useRef<string | null>(null);
+  const lastSavedContentRef = useRef<string | null>(null);
   const isDirtyRef = useRef(false);
   const [bodyContentState, setBodyContentState] = useState({
     key: editorKey,
@@ -107,7 +108,10 @@ export function EditorPane({
 
       isDirtyRef.current = false;
       onSaveContent(noteId, content, options).then((ok) => {
-        if (!ok && activeNoteIdRef.current === noteId) {
+        if (activeNoteIdRef.current !== noteId) return;
+        if (ok) {
+          lastSavedContentRef.current = content;
+        } else {
           // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
           isDirtyRef.current = true;
         }
@@ -120,6 +124,13 @@ export function EditorPane({
   useEffect(() => {
     activeNoteIdRef.current = selectedNote?.id ?? null;
   }, [selectedNote?.id]);
+
+  useEffect(() => {
+    if (loadingContent) return;
+    lastSavedContentRef.current = JSON.stringify(
+      noteContent ?? { type: "doc", content: [{ type: "paragraph" }] }
+    );
+  }, [editorKey, loadingContent, noteContent]);
 
   useEffect(() => {
     latestContentRef.current = null;
@@ -191,6 +202,19 @@ export function EditorPane({
       if (isDirtyRef.current) {
         isDirtyRef.current = false;
         onSaveStatusChange("idle");
+      }
+      return;
+    }
+
+    if (
+      lastSavedContentRef.current !== null &&
+      jsonString === lastSavedContentRef.current
+    ) {
+      if (isDirtyRef.current) {
+        isDirtyRef.current = false;
+        onSaveStatusChange(
+          selectedNote.id === DRAFT_NOTE_ID ? "idle" : "saved"
+        );
       }
       return;
     }
