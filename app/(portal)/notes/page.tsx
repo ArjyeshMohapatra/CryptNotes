@@ -41,6 +41,30 @@ export default function NotesPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  // Keep app shell height synced with the visual viewport so mobile keyboards
+  // push the bottom bars cleanly above the keyboard without hiding lists/notes.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    function syncViewportHeight() {
+      const nextHeight = `${Math.round(vv!.height)}px`;
+      document.documentElement.style.setProperty("--app-height", nextHeight);
+    }
+
+    syncViewportHeight();
+    vv.addEventListener("resize", syncViewportHeight);
+    vv.addEventListener("scroll", syncViewportHeight);
+    window.addEventListener("orientationchange", syncViewportHeight);
+
+    return () => {
+      vv.removeEventListener("resize", syncViewportHeight);
+      vv.removeEventListener("scroll", syncViewportHeight);
+      window.removeEventListener("orientationchange", syncViewportHeight);
+      document.documentElement.style.removeProperty("--app-height");
+    };
+  }, []);
+
   useEffect(() => {
     function handleFullscreenChange() {
       const active = Boolean(document.fullscreenElement);
@@ -1110,7 +1134,7 @@ export default function NotesPage() {
   }
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-card text-foreground font-sans">
+    <div className="flex h-[var(--app-height,100dvh)] w-full overflow-hidden bg-card text-foreground font-sans md:h-dvh">
       {!isFocusMode && (
         <>
           <IconRail

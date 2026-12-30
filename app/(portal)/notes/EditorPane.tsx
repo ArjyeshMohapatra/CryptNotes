@@ -360,7 +360,7 @@ export function EditorPane({
     <main
       className={`${
         selectedNote ? "flex" : "hidden md:flex"
-      } min-w-0 flex-1 flex-col bg-card`}
+      } relative min-w-0 flex-1 flex-col bg-card`}
     >
       {/* Top Tab Bar on desktop, Bottom Action Bar on mobile */}
       <header className="order-2 flex h-12 shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-rail px-3 pb-[env(safe-area-inset-bottom)] md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5 md:pb-0">
@@ -379,6 +379,32 @@ export function EditorPane({
               <Plus className="h-4 w-4" strokeWidth={2.2} />
             )}
           </button>
+
+          {selectedNote && statusLabel && (
+            <span
+              title={statusLabel}
+              aria-label={statusLabel}
+              className={`inline-flex shrink-0 items-center justify-center rounded p-1 md:hidden ${
+                saveStatus === "error"
+                  ? "text-red-300"
+                  : saveStatus === "dirty"
+                    ? "text-amber-300"
+                    : saveStatus === "saving"
+                      ? "text-accent"
+                      : "text-emerald-300"
+              }`}
+            >
+              {saveStatus === "saved" ? (
+                <CheckCheck className="h-4 w-4" />
+              ) : saveStatus === "dirty" ? (
+                <Clock className="h-4 w-4" />
+              ) : saveStatus === "saving" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <AlertCircle className="h-4 w-4" />
+              )}
+            </span>
+          )}
 
           {openTabs.length > 0 && (
             <div
@@ -771,7 +797,7 @@ export function EditorPane({
           onClick={onCloseNote}
           title="Back to notes"
           aria-label="Back to notes"
-          className="fixed bottom-[104px] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white md:hidden cursor-pointer"
+          className="absolute bottom-[104px] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white md:hidden cursor-pointer"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
