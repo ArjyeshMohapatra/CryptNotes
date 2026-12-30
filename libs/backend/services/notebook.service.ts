@@ -1,3 +1,6 @@
+import { and, eq } from "drizzle-orm";
+import { db } from "@/libs/db";
+import { notebooks, notes } from "@/libs/schema";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 import { serializeNotebook } from "@/libs/serializers";
 import { AppError } from "../errors";
@@ -5,13 +8,17 @@ import { HTTP_STATUS } from "../utils";
 import type {
   CreateNotebookPayload,
   NotebookDto,
+  NotebookNotesAction,
   UpdateNotebookPayload,
 } from "../models/notebook.model";
 import { notebookRepository } from "../repositories/notebook.repository";
 
 export const notebookService = {
-  async listNotebooks(userId: string): Promise<NotebookDto[]> {
-    const rows = await notebookRepository.listByUser(userId);
+  async listNotebooks(
+    userId: string,
+    trashed = false
+  ): Promise<NotebookDto[]> {
+    const rows = await notebookRepository.listByUser(userId, trashed);
     return rows.map(serializeNotebook);
   },
 
@@ -74,12 +81,15 @@ export const notebookService = {
       nameNonce,
       descriptionCiphertext,
       descriptionNonce,
+      deletedAt,
+      trashLinkedNotes,
       ...rest
     } = payload;
 
+    const now = new Date();
     const updateData: Record<string, unknown> = {
       ...rest,
-      updatedAt: new Date(),
+      updatedAt: now,
     };
 
     if (nameCiphertext !== undefined) {
@@ -98,12 +108,31 @@ export const notebookService = {
         ? Buffer.from(descriptionNonce, "base64")
         : null;
     }
+    if (deletedAt !== undefined) {
+      updateData.deletedAt = deletedAt ? new Date(deletedAt) : null;
+    }
 
-    const updated = await notebookRepository.updateByIdAndUser(
-      notebookId,
-      userId,
-      updateData
-    );
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(notebooks)
+        .set(updateData)
+        .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)))
+        .returning();
+
+      if (!row) return null;
+
+      if (deletedAt && trashLinkedNotes) {
+        await tx
+          .update(notes)
+          .set({ deletedAt: new Date(deletedAt), updatedAt: now })
+          .where(
+            and(eq(notes.notebookId, notebookId), eq(notes.userId, userId))
+          );
+      }
+
+      return row;
+    });
+
     if (!updated) {
       throw new AppError(HTTP_STATUS.NOT_FOUND, BACKEND_MESSAGES.notebooks.notFound);
     }
@@ -113,13 +142,53 @@ export const notebookService = {
 
   async deleteNotebook(
     userId: string,
-    notebookId: string
+    notebookId: string,
+    notesAction: NotebookNotesAction = "unassign"
   ): Promise<{ deleted: true; id: string }> {
     try {
-      const deletedId = await notebookRepository.deleteByIdAndUser(
-        notebookId,
-        userId
-      );
+      const deletedId = await db.transaction(async (tx) => {
+        const ownedId = await tx
+          .select({ id: notebooks.id })
+          .from(notebooks)
+          .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)))
+          .limit(1);
+
+        if (!ownedId[0]) return null;
+
+        if (notesAction === "delete") {
+          await tx
+            .delete(notes)
+            .where(
+              and(eq(notes.notebookId, notebookId), eq(notes.userId, userId))
+            );
+        } else if (notesAction === "trash") {
+          await tx
+            .update(notes)
+            .set({
+              notebookId: null,
+              deletedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(
+              and(eq(notes.notebookId, notebookId), eq(notes.userId, userId))
+            );
+        } else {
+          await tx
+            .update(notes)
+            .set({ notebookId: null, updatedAt: new Date() })
+            .where(
+              and(eq(notes.notebookId, notebookId), eq(notes.userId, userId))
+            );
+        }
+
+        const [deleted] = await tx
+          .delete(notebooks)
+          .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)))
+          .returning({ id: notebooks.id });
+
+        return deleted?.id ?? null;
+      });
+
       if (!deletedId) {
         throw new AppError(HTTP_STATUS.NOT_FOUND, BACKEND_MESSAGES.notebooks.notFound);
       }

@@ -1,18 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { JSONContent } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
   ArrowLeft,
+  CheckCheck,
+  Clock,
   FileText,
   FolderInput,
   Loader2,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pin,
   Plus,
+  Redo2,
   Save,
+  Search,
   Star,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import type { DecryptedNote, DecryptedNotebook, SaveStatus } from "./models";
@@ -23,6 +32,10 @@ import { NoteEditor } from "./NoteEditor";
 type EditorPaneProps = {
   editorKey: string;
   selectedNote: DecryptedNote | null;
+  openTabs: DecryptedNote[];
+  onSelectTab: (note: DecryptedNote) => void;
+  onCloseTab: (noteId: string) => void;
+  onReorderTabs: (fromId: string, toId: string) => void;
   notebooks: DecryptedNotebook[];
   canvasTitle: string;
   onCanvasTitleChange: (title: string) => void;
@@ -45,14 +58,22 @@ type EditorPaneProps = {
   onMoveNote: (noteId: string, notebookId: string | null) => void;
   onPatchNoteFlags: (
     note: DecryptedNote,
-    patch: { isPinned?: boolean; isFavorite?: boolean }
+    patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean }
   ) => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
+  isFocusMode: boolean;
+  onToggleFocusMode: () => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
 };
 
 export function EditorPane({
   editorKey,
   selectedNote,
+  openTabs,
+  onSelectTab,
+  onCloseTab,
+  onReorderTabs,
   notebooks,
   canvasTitle,
   onCanvasTitleChange,
@@ -71,15 +92,80 @@ export function EditorPane({
   onMoveNote,
   onPatchNoteFlags,
   onSoftDeleteNote,
+  isFocusMode,
+  onToggleFocusMode,
+  isFullscreen,
+  onToggleFullscreen,
 }: EditorPaneProps) {
   const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
   const canvasTitleRef = useRef(canvasTitle);
   const latestContentRef = useRef<string | null>(null);
+  const lastSavedContentRef = useRef<string | null>(null);
   const isDirtyRef = useRef(false);
   const [bodyContentState, setBodyContentState] = useState({
     key: editorKey,
     hasContent: false,
   });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [dragTabId, setDragTabId] = useState<string | null>(null);
+  const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
+  const [historyState, setHistoryState] = useState({
+    canUndo: false,
+    canRedo: false,
+  });
+  const editorRef = useRef<Editor | null>(null);
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+  const tabScrollRafRef = useRef<number | null>(null);
+  const tabScrollSpeedRef = useRef(0);
+
+  const stopTabAutoScroll = useCallback(() => {
+    tabScrollSpeedRef.current = 0;
+    if (tabScrollRafRef.current !== null) {
+      cancelAnimationFrame(tabScrollRafRef.current);
+      tabScrollRafRef.current = null;
+    }
+  }, []);
+
+  const handleTabStripDragOver = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const el = tabStripRef.current;
+      if (!el) return;
+
+      const rect = el.getBoundingClientRect();
+      const edgeZone = 48;
+      const maxSpeed = 14;
+
+      if (e.clientX < rect.left + edgeZone) {
+        const ratio = Math.min(1, (rect.left + edgeZone - e.clientX) / edgeZone);
+        tabScrollSpeedRef.current = -Math.max(2, ratio * maxSpeed);
+      } else if (e.clientX > rect.right - edgeZone) {
+        const ratio = Math.min(1, (e.clientX - (rect.right - edgeZone)) / edgeZone);
+        tabScrollSpeedRef.current = Math.max(2, ratio * maxSpeed);
+      } else {
+        stopTabAutoScroll();
+        return;
+      }
+
+      if (tabScrollRafRef.current === null) {
+        const step = () => {
+          const strip = tabStripRef.current;
+          if (!strip || tabScrollSpeedRef.current === 0) {
+            tabScrollRafRef.current = null;
+            return;
+          }
+          strip.scrollLeft += tabScrollSpeedRef.current;
+          tabScrollRafRef.current = requestAnimationFrame(step);
+        };
+        tabScrollRafRef.current = requestAnimationFrame(step);
+      }
+    },
+    [stopTabAutoScroll]
+  );
+
+  useEffect(() => {
+    return () => stopTabAutoScroll();
+  }, [stopTabAutoScroll]);
   const hasBodyContent =
     bodyContentState.key === editorKey && bodyContentState.hasContent;
 
@@ -107,7 +193,10 @@ export function EditorPane({
 
       isDirtyRef.current = false;
       onSaveContent(noteId, content, options).then((ok) => {
-        if (!ok && activeNoteIdRef.current === noteId) {
+        if (activeNoteIdRef.current !== noteId) return;
+        if (ok) {
+          lastSavedContentRef.current = content;
+        } else {
           // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
           isDirtyRef.current = true;
         }
@@ -120,6 +209,13 @@ export function EditorPane({
   useEffect(() => {
     activeNoteIdRef.current = selectedNote?.id ?? null;
   }, [selectedNote?.id]);
+
+  useEffect(() => {
+    if (loadingContent) return;
+    lastSavedContentRef.current = JSON.stringify(
+      noteContent ?? { type: "doc", content: [{ type: "paragraph" }] }
+    );
+  }, [editorKey, loadingContent, noteContent]);
 
   useEffect(() => {
     latestContentRef.current = null;
@@ -136,6 +232,11 @@ export function EditorPane({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         flushSave();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        if (activeNoteIdRef.current) {
+          e.preventDefault();
+          setSearchOpen(true);
+        }
       }
     }
 
@@ -195,6 +296,19 @@ export function EditorPane({
       return;
     }
 
+    if (
+      lastSavedContentRef.current !== null &&
+      jsonString === lastSavedContentRef.current
+    ) {
+      if (isDirtyRef.current) {
+        isDirtyRef.current = false;
+        onSaveStatusChange(
+          selectedNote.id === DRAFT_NOTE_ID ? "idle" : "saved"
+        );
+      }
+      return;
+    }
+
     if (!isDirtyRef.current) {
       isDirtyRef.current = true;
       onSaveStatusChange("dirty");
@@ -224,21 +338,9 @@ export function EditorPane({
         selectedNote ? "flex" : "hidden md:flex"
       } min-w-0 flex-1 flex-col bg-card`}
     >
-      {/* Top Tab Bar */}
-      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-rail px-2.5">
+      {/* Top Tab Bar on desktop, Bottom Action Bar on mobile */}
+      <header className="order-2 flex h-12 shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-rail px-3 pb-[env(safe-area-inset-bottom)] md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5 md:pb-0">
         <div className="flex min-w-0 items-center gap-2">
-          {selectedNote && (
-            <button
-              type="button"
-              onClick={onCloseNote}
-              title="Back to notes"
-              aria-label="Back to notes"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-subtle transition hover:bg-white/5 hover:text-white md:hidden cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-          )}
-
           <button
             type="button"
             onClick={onCreateNote}
@@ -254,24 +356,119 @@ export function EditorPane({
             )}
           </button>
 
-          {selectedNote && (
-            <div className="flex h-8 max-w-[140px] items-center gap-2 rounded-t-md border border-b-0 border-white/10 bg-card px-2.5 text-xs text-btn-light sm:max-w-[220px] md:max-w-[260px] md:px-3">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
-              <span className="truncate">{selectedNote.title}</span>
-              <button
-                type="button"
-                onClick={onCloseNote}
-                aria-label="Close note tab"
-                className="hidden text-faint hover:text-white md:inline-flex cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
+          {openTabs.length > 0 && (
+            <div
+              ref={tabStripRef}
+              onDragOver={handleTabStripDragOver}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  stopTabAutoScroll();
+                }
+              }}
+              onDrop={stopTabAutoScroll}
+              className="cryptnotes-scroll-x hidden min-w-0 flex-1 items-end gap-1 overflow-x-auto md:flex"
+            >
+              {openTabs.map((tab) => {
+                const isActive = tab.id === selectedNote?.id;
+                const isDragOver =
+                  dragOverTabId === tab.id && dragTabId !== tab.id;
+                return (
+                  <div
+                    key={tab.id}
+                    draggable
+                    onDragStart={(e) => {
+                      setDragTabId(tab.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", tab.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverTabId !== tab.id) {
+                        setDragOverTabId(tab.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverTabId === tab.id) {
+                        setDragOverTabId(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const fromId =
+                        dragTabId || e.dataTransfer.getData("text/plain");
+                      if (fromId && fromId !== tab.id) {
+                        onReorderTabs(fromId, tab.id);
+                      }
+                      setDragTabId(null);
+                      setDragOverTabId(null);
+                      stopTabAutoScroll();
+                    }}
+                    onDragEnd={() => {
+                      setDragTabId(null);
+                      setDragOverTabId(null);
+                      stopTabAutoScroll();
+                    }}
+                    className={`group flex h-8 max-w-[200px] shrink-0 items-center gap-2 rounded-t-md border border-b-0 px-3 text-xs transition select-none cursor-grab active:cursor-grabbing ${
+                      isActive
+                        ? "border-white/10 bg-card text-btn-light"
+                        : "border-transparent bg-transparent text-subtle hover:bg-white/5 hover:text-white"
+                    } ${isDragOver ? "border-l-2 border-l-accent" : ""} ${
+                      dragTabId === tab.id ? "opacity-50" : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectTab(tab)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
+                    >
+                      <FileText
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          isActive ? "text-accent" : "text-faint"
+                        }`}
+                      />
+                      <span className="truncate">{tab.title}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCloseTab(tab.id);
+                      }}
+                      aria-label={`Close ${tab.title}`}
+                      className="shrink-0 text-faint hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
 
         {selectedNote && (
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => editorRef.current?.chain().focus().undo().run()}
+              disabled={!historyState.canUndo}
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editorRef.current?.chain().focus().redo().run()}
+              disabled={!historyState.canRedo}
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo"
+              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => flushSave()}
@@ -289,6 +486,20 @@ export function EditorPane({
               }`}
             >
               <Save className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSearchOpen((prev) => !prev)}
+              title="Search in note (Ctrl+F)"
+              aria-label="Search in note"
+              aria-pressed={searchOpen}
+              className={`rounded p-1.5 transition cursor-pointer ${
+                searchOpen
+                  ? "bg-white/10 text-accent"
+                  : "text-subtle hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
@@ -373,106 +584,135 @@ export function EditorPane({
       )}
 
       {/* Document Writing Area */}
-      {selectedNote ? (
-        loadingContent ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-subtle">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {PORTAL_MESSAGES.notes.empty.loadingContent}
-          </div>
-        ) : (
-          <NoteEditor
-            key={editorKey}
-            initialContent={noteContent}
-            onChange={handleContentChange}
-            header={
-              <div className="flex flex-col gap-2 border-b border-white/10 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-1">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (
-                      !savingTitle &&
-                      canvasTitle.trim() !== selectedNote.title
-                    ) {
-                      onRenameNote(selectedNote.id, canvasTitle);
-                    }
-                  }}
-                  className="min-w-0 flex-1"
-                >
-                  <input
-                    type="text"
-                    value={canvasTitle}
-                    onChange={(e) => onCanvasTitleChange(e.target.value)}
-                    onBlur={() => {
+      <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
+        {selectedNote ? (
+          loadingContent ? (
+            <div className="flex flex-1 items-center justify-center gap-2 text-sm text-subtle">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {PORTAL_MESSAGES.notes.empty.loadingContent}
+            </div>
+          ) : (
+            <NoteEditor
+              key={editorKey}
+              initialContent={noteContent}
+              readOnly={selectedNote.isReadonly}
+              onChange={handleContentChange}
+              onHistoryChange={setHistoryState}
+              editorRef={editorRef}
+              searchOpen={searchOpen}
+              onCloseSearch={() => setSearchOpen(false)}
+              header={
+                <div className="flex flex-col gap-2 border-b border-white/10 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-1">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
                       if (
                         !savingTitle &&
-                        canvasTitle.trim() &&
                         canvasTitle.trim() !== selectedNote.title
                       ) {
                         onRenameNote(selectedNote.id, canvasTitle);
                       }
                     }}
-                    placeholder="Note title"
-                    className="w-full bg-transparent text-2xl font-semibold tracking-tight text-white placeholder:text-dim outline-none md:text-[28px]"
-                  />
-                </form>
+                    className="min-w-0 flex-1"
+                  >
+                    <input
+                      type="text"
+                      value={canvasTitle}
+                      readOnly={selectedNote.isReadonly}
+                      onChange={(e) => onCanvasTitleChange(e.target.value)}
+                      onBlur={() => {
+                        if (
+                          !selectedNote.isReadonly &&
+                          !savingTitle &&
+                          canvasTitle.trim() &&
+                          canvasTitle.trim() !== selectedNote.title
+                        ) {
+                          onRenameNote(selectedNote.id, canvasTitle);
+                        }
+                      }}
+                      placeholder="Note title"
+                      className="w-full bg-transparent text-2xl font-semibold tracking-tight text-white placeholder:text-dim outline-none md:text-[28px]"
+                    />
+                  </form>
 
-                {/* Inline Notebook Assignment */}
-                <div className="flex shrink-0 items-center gap-2.5 text-xs text-subtle">
-                  {savingTitle && (
-                    <span className="text-accent">
-                      {PORTAL_MESSAGES.common.saving}
-                    </span>
-                  )}
-                  <label className="inline-flex items-center gap-1.5">
-                    <FolderInput className="h-3.5 w-3.5 shrink-0" />
-                    <select
-                      value={selectedNote.notebookId ?? ""}
-                      onChange={(e) =>
-                        onMoveNote(
-                          selectedNote.id,
-                          e.target.value ? e.target.value : null
-                        )
-                      }
-                      className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
-                    >
-                      <option value="">
-                        {PORTAL_MESSAGES.notes.defaults.noNotebook}
-                      </option>
-                      {notebooks.map((nb) => (
-                        <option key={nb.id} value={nb.id}>
-                          {nb.name}
+                  {/* Inline Notebook Assignment */}
+                  <div className="flex shrink-0 items-center gap-2.5 text-xs text-subtle">
+                    {selectedNote.isReadonly && (
+                      <span className="rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                        Read-only
+                      </span>
+                    )}
+                    {savingTitle && (
+                      <span className="text-accent">
+                        {PORTAL_MESSAGES.common.saving}
+                      </span>
+                    )}
+                    <label className="inline-flex items-center gap-1.5">
+                      <FolderInput className="h-3.5 w-3.5 shrink-0" />
+                      <select
+                        value={selectedNote.notebookId ?? ""}
+                        onChange={(e) =>
+                          onMoveNote(
+                            selectedNote.id,
+                            e.target.value ? e.target.value : null
+                          )
+                        }
+                        className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
+                      >
+                        <option value="">
+                          {PORTAL_MESSAGES.notes.defaults.noNotebook}
                         </option>
-                      ))}
-                    </select>
-                  </label>
+                        {notebooks.map((nb) => (
+                          <option key={nb.id} value={nb.id}>
+                            {nb.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
-              </div>
-            }
-          />
-        )
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-start justify-center mx-auto max-w-md space-y-3 px-8">
-          <p className="text-sm text-subtle">
-            {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
-          </p>
-          <button
-            type="button"
-            onClick={onCreateNote}
-            disabled={creatingNote}
-            className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {PORTAL_MESSAGES.notes.empty.newNote}
-          </button>
-        </div>
+              }
+            />
+          )
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col items-start justify-center mx-auto max-w-md space-y-3 px-8">
+            <p className="text-sm text-subtle">
+              {PORTAL_MESSAGES.notes.empty.selectOrCreateHint}
+            </p>
+            <button
+              type="button"
+              onClick={onCreateNote}
+              disabled={creatingNote}
+              className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {PORTAL_MESSAGES.notes.empty.newNote}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile Floating Back-to-Notes Button */}
+      {selectedNote && (
+        <button
+          type="button"
+          onClick={onCloseNote}
+          title="Back to notes"
+          aria-label="Back to notes"
+          className="fixed bottom-[104px] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white md:hidden cursor-pointer"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
       )}
 
-      {/* Bottom Status Bar */}
-      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint">
-        <div className="flex items-center gap-2">
+      {/* Bottom Status Bar (desktop only) */}
+      <footer className="order-3 hidden h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint md:flex">
+        <div className="flex items-center gap-1.5">
           {selectedNote && statusLabel && (
             <span
-              className={
+              title={statusLabel}
+              aria-label={statusLabel}
+              className={`inline-flex items-center justify-center rounded p-1 ${
                 saveStatus === "error"
                   ? "text-red-300"
                   : saveStatus === "dirty"
@@ -480,11 +720,61 @@ export function EditorPane({
                     : saveStatus === "saving"
                       ? "text-accent"
                       : "text-emerald-300"
-              }
+              }`}
             >
-              {statusLabel}
+              {saveStatus === "saved" ? (
+                <CheckCheck className="h-3.5 w-3.5" />
+              ) : saveStatus === "dirty" ? (
+                <Clock className="h-3.5 w-3.5" />
+              ) : saveStatus === "saving" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5" />
+              )}
             </span>
           )}
+          <button
+            type="button"
+            onClick={onToggleFocusMode}
+            title={isFocusMode ? "Show sidebars" : "Hide sidebars (Focus mode)"}
+            aria-label={isFocusMode ? "Show sidebars" : "Hide sidebars"}
+            aria-pressed={isFocusMode}
+            className={`rounded p-1 transition cursor-pointer ${
+              isFocusMode
+                ? "bg-white/10 text-accent"
+                : "text-faint hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            {isFocusMode ? (
+              <PanelLeftOpen className="h-3.5 w-3.5" />
+            ) : (
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            title={
+              isFullscreen
+                ? "Exit fullscreen focus mode"
+                : "Fullscreen focus mode"
+            }
+            aria-label={
+              isFullscreen ? "Exit fullscreen" : "Enter fullscreen focus mode"
+            }
+            aria-pressed={isFullscreen}
+            className={`rounded p-1 transition cursor-pointer ${
+              isFullscreen
+                ? "bg-white/10 text-accent"
+                : "text-faint hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+          </button>
         </div>
         <div className="flex min-w-0 items-center gap-3">
           {selectedNote && (

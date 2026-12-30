@@ -79,6 +79,31 @@ body {
   margin-top: 1em;
 }
 
+.cryptnotes-editor h4 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-foreground);
+  margin-top: 0.9em;
+}
+
+.cryptnotes-editor h5 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--color-text-soft);
+  margin-top: 0.85em;
+}
+
+.cryptnotes-editor h6 {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+  margin-top: 0.8em;
+}
+
 .cryptnotes-editor a {
   color: var(--color-accent);
   text-decoration: underline;
@@ -236,4 +261,33 @@ body {
 .cryptnotes-scroll-x::-webkit-scrollbar-thumb:hover,
 .cryptnotes-scroll-y::-webkit-scrollbar-thumb:hover {
   background-color: rgba(203, 213, 235, 0.72);
+}
+
+/* Custom dash bullet list style */
+.cryptnotes-editor ul[data-list-style="dash"] {
+  list-style: none;
+  padding-left: 1.25rem;
+}
+
+.cryptnotes-editor ul[data-list-style="dash"] > li {
+  position: relative;
+}
+
+.cryptnotes-editor ul[data-list-style="dash"] > li::before {
+  content: "–";
+  position: absolute;
+  left: -1rem;
+  color: var(--color-subtle);
+}
+
+/* In-note search highlights (ProseMirror decorations — never saved to DB) */
+.cryptnotes-search-match {
+  background-color: rgba(165, 176, 227, 0.28);
+  border-radius: 2px;
+}
+
+.cryptnotes-search-match-active {
+  background-color: rgba(165, 176, 227, 0.75);
+  color: #1f2230;
+  border-radius: 2px;
 }

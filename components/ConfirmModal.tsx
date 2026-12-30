@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Loader2, X } from "lucide-react";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
@@ -12,6 +12,7 @@ type ConfirmModalProps = {
   cancelLabel?: string;
   variant?: "default" | "danger";
   loading?: boolean;
+  children?: ReactNode;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 };
@@ -24,6 +25,7 @@ export function ConfirmModal({
   cancelLabel = PORTAL_MESSAGES.common.cancel,
   variant = "default",
   loading = false,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -86,6 +88,8 @@ export function ConfirmModal({
         >
           {message}
         </p>
+
+        {children && <div className="mt-3">{children}</div>}
 
         <div className="mt-5 flex items-center justify-end gap-2">
           <button

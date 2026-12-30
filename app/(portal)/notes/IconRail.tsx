@@ -8,6 +8,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Star,
+  Trash2,
 } from "lucide-react";
 import type { NavView } from "./models";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
@@ -127,6 +128,21 @@ export function IconRail({
           >
             <Star className="h-4.5 w-4.5 shrink-0" strokeWidth={1.75} />
             <span className="md:hidden">{PORTAL_MESSAGES.notes.nav.favorites}</span>
+          </button>
+
+          <button
+            type="button"
+            title="Bin"
+            aria-label="Bin"
+            onClick={() => handleNavClick("bin")}
+            className={`flex h-10 w-full items-center gap-3 rounded-md px-2.5 text-sm font-medium transition md:h-9 md:w-9 md:justify-center md:px-0 cursor-pointer ${
+              navView === "bin"
+                ? "bg-bg text-white"
+                : "text-subtle hover:bg-white/5 hover:text-white"
+            }`}
+          >
+            <Trash2 className="h-4.5 w-4.5 shrink-0" strokeWidth={1.75} />
+            <span className="md:hidden">Bin</span>
           </button>
         </div>
 

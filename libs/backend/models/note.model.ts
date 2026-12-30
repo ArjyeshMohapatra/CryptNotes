@@ -16,6 +16,7 @@ export type CreateNotePayload = {
   isFavorite?: boolean;
   isPinned?: boolean;
   isArchived?: boolean;
+  isReadonly?: boolean;
   position?: number;
   encryptionVersion?: number;
 };
@@ -27,6 +28,7 @@ export type UpdateNotePayload = {
   isFavorite?: boolean;
   isPinned?: boolean;
   isArchived?: boolean;
+  isReadonly?: boolean;
   position?: number;
   deletedAt?: string | null;
   encryptionVersion?: number;

@@ -19,7 +19,12 @@ export const noteController = {
     try {
       const { searchParams } = new URL(req.url);
       const notebookId = searchParams.get("notebookId");
-      const notes = await noteService.listNotes(session.userId, notebookId);
+      const trashed = searchParams.get("trashed") === "true";
+      const notes = await noteService.listNotes(
+        session.userId,
+        notebookId,
+        trashed
+      );
       return NextResponse.json({ notes });
     } catch (err) {
       return handleControllerError(err, "List notes error");

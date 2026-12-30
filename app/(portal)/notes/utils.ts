@@ -49,6 +49,80 @@ export function sortNotes(list: DecryptedNote[]): DecryptedNote[] {
   });
 }
 
+export function formatDefaultNoteTitle(date: Date = new Date()): string {
+  const dd = String(date.getDate()).padStart(2, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const yyyy = date.getFullYear();
+
+  const rawHours = date.getHours();
+  const period = rawHours >= 12 ? "PM" : "AM";
+  const hours12 = rawHours % 12 || 12;
+  const hh = String(hours12).padStart(2, "0");
+  const min = String(date.getMinutes()).padStart(2, "0");
+
+  return `Note ${dd}-${mm}-${yyyy} ${hh}:${min} ${period}`;
+}
+
+export type NoteDateGroup = {
+  label: string;
+  notes: DecryptedNote[];
+};
+
+export function groupNotesByDate(notes: DecryptedNote[]): NoteDateGroup[] {
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  // Local week starts on Sunday
+  const startOfThisWeek = new Date(startOfToday);
+  startOfThisWeek.setDate(startOfToday.getDate() - startOfToday.getDay());
+
+  const startOfLastWeek = new Date(startOfThisWeek);
+  startOfLastWeek.setDate(startOfThisWeek.getDate() - 7);
+
+  const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const startOfLastYear = new Date(now.getFullYear() - 1, 0, 1);
+  const startOfThisYear = new Date(now.getFullYear(), 0, 1);
+
+  const buckets: Record<string, DecryptedNote[]> = {
+    Today: [],
+    "This Week": [],
+    "Last Week": [],
+    "Last Month": [],
+    "Last Year": [],
+    Older: [],
+  };
+
+  for (const note of notes) {
+    const d = new Date(note.updatedAt);
+
+    if (d >= startOfToday) {
+      buckets.Today.push(note);
+    } else if (d >= startOfThisWeek) {
+      buckets["This Week"].push(note);
+    } else if (d >= startOfLastWeek) {
+      buckets["Last Week"].push(note);
+    } else if (
+      d >= startOfLastMonth &&
+      (d < startOfThisMonth || d < startOfLastWeek)
+    ) {
+      buckets["Last Month"].push(note);
+    } else if (d >= startOfLastYear && d < startOfThisYear) {
+      buckets["Last Year"].push(note);
+    } else {
+      buckets.Older.push(note);
+    }
+  }
+
+  return Object.entries(buckets)
+    .filter(([, list]) => list.length > 0)
+    .map(([label, list]) => ({ label, notes: list }));
+}
+
 export function formatRelativeTime(iso: string): string {
   const diffSec = Math.max( 0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000) );
   if (diffSec < 60) return "now";
@@ -100,6 +174,7 @@ export async function decryptNoteRow( row: ApiNote, masterKey: CryptoKey ): Prom
     isFavorite: row.isFavorite,
     isPinned: row.isPinned,
     isArchived: row.isArchived,
+    isReadonly: row.isReadonly ?? false,
     position: row.position,
     updatedAt: row.updatedAt,
   };
