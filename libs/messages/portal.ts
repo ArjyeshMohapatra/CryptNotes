@@ -75,7 +75,7 @@ export const PORTAL_MESSAGES = {
       notes: "Notes",
       favorites: "Favorites",
       notebooks: "Notebooks",
-      backToNotebooks: "← All Notebooks",
+      backToNotebooks: "All Notebooks",
     },
     empty: {
       noNotebooks: "No notebooks yet.",

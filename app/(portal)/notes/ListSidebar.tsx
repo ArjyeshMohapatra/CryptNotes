@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import {
+  ArrowLeft,
   BookMarked,
   BookOpen,
   Check,
@@ -718,13 +719,16 @@ export function ListSidebar({
         ) : (
           <div>
             {navView === "notebooks" && selectedNotebook && (
-              <button
-                type="button"
-                onClick={() => onSelectNotebook(null)}
-                className="flex w-full items-center gap-1.5 border-b border-white/10 px-3 py-2 text-xs text-accent hover:bg-white/[0.03] cursor-pointer"
-              >
-                {PORTAL_MESSAGES.notes.sections.backToNotebooks}
-              </button>
+              <div className="border-b border-white/10 px-2.5 py-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectNotebook(null)}
+                  className="group/back flex w-full items-center gap-2 rounded-lg border border-white/10 bg-surface-deep px-2.5 py-1.5 text-xs font-medium text-text-soft transition hover:border-accent/40 hover:bg-white/5 hover:text-white cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-accent transition-transform group-hover/back:-translate-x-0.5" />
+                  <span>{PORTAL_MESSAGES.notes.sections.backToNotebooks}</span>
+                </button>
+              </div>
             )}
 
             {pinnedNotes.length > 0 && (
