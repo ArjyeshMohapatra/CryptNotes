@@ -11,6 +11,7 @@ import {
   Pin,
   Plus,
   Save,
+  Search,
   Star,
   Trash2,
   X,
@@ -81,6 +82,7 @@ export function EditorPane({
     key: editorKey,
     hasContent: false,
   });
+  const [searchOpen, setSearchOpen] = useState(false);
   const hasBodyContent =
     bodyContentState.key === editorKey && bodyContentState.hasContent;
 
@@ -147,6 +149,11 @@ export function EditorPane({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         flushSave();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        if (activeNoteIdRef.current) {
+          e.preventDefault();
+          setSearchOpen(true);
+        }
       }
     }
 
@@ -316,6 +323,20 @@ export function EditorPane({
             </button>
             <button
               type="button"
+              onClick={() => setSearchOpen((prev) => !prev)}
+              title="Search in note (Ctrl+F)"
+              aria-label="Search in note"
+              aria-pressed={searchOpen}
+              className={`rounded p-1.5 transition cursor-pointer ${
+                searchOpen
+                  ? "bg-white/10 text-accent"
+                  : "text-subtle hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
               disabled={isEmptyUntitledDraft}
               onClick={() =>
                 onPatchNoteFlags(selectedNote, {
@@ -408,6 +429,8 @@ export function EditorPane({
             key={editorKey}
             initialContent={noteContent}
             onChange={handleContentChange}
+            searchOpen={searchOpen}
+            onCloseSearch={() => setSearchOpen(false)}
             header={
               <div className="flex flex-col gap-2 border-b border-white/10 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-1">
                 <form
