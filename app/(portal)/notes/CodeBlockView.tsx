@@ -333,7 +333,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
         }`}
       >
         <NodeViewContent
-          as="code"
+          as ={"code" as unknown as "div"}
           className={
             wrapLines
               ? "!whitespace-pre-wrap break-words md:!whitespace-pre md:break-normal"
