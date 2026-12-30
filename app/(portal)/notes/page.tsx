@@ -733,7 +733,7 @@ export default function NotesPage() {
 
   if (!isUnlocked || !user || !masterKey) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-bg p-6 text-foreground">
+      <main className="flex min-h-dvh items-center justify-center bg-bg p-6 text-foreground">
         <div className="w-full max-w-sm space-y-4 rounded-xl border border-white/10 bg-card p-8 text-center shadow-xl shadow-black/20">
           <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-input">
             <Lock className="h-4 w-4 text-text-secondary" />
@@ -758,7 +758,7 @@ export default function NotesPage() {
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-card text-foreground font-sans">
+    <div className="flex h-dvh w-full overflow-hidden bg-card text-foreground font-sans">
       <IconRail
         navView={navView}
         username={user.username}

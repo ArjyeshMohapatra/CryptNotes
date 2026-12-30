@@ -875,8 +875,8 @@ export function NoteEditor({
       {openPopover === "table" && (
         <div
           ref={popoverRef}
-          style={{ top: popoverPos.top, left: popoverPos.left }}
-          className="fixed z-50 w-56 rounded-xl border border-white/10 bg-sidebar p-3 text-xs text-text-soft shadow-2xl shadow-black/45"
+          style={{ top: popoverPos.top, right: 16 }}
+          className="fixed z-50 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-white/10 bg-sidebar p-3 text-xs text-text-soft shadow-2xl shadow-black/45"
         >
           <div className="space-y-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-accent">
