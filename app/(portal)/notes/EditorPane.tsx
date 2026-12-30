@@ -5,7 +5,9 @@ import type { Editor, JSONContent } from "@tiptap/react";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCheck,
+  ChevronDown,
   Clock,
   FileText,
   FolderInput,
@@ -101,6 +103,8 @@ export function EditorPane({
     hasContent: false,
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [notebookMenuOpen, setNotebookMenuOpen] = useState(false);
+  const notebookMenuRef = useRef<HTMLDivElement | null>(null);
   const [dragTabId, setDragTabId] = useState<string | null>(null);
   const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState({
@@ -111,6 +115,32 @@ export function EditorPane({
   const tabStripRef = useRef<HTMLDivElement | null>(null);
   const tabScrollRafRef = useRef<number | null>(null);
   const tabScrollSpeedRef = useRef(0);
+
+  useEffect(() => {
+    if (!notebookMenuOpen) return;
+
+    function handleMouseDown(e: MouseEvent) {
+      if (
+        notebookMenuRef.current &&
+        !notebookMenuRef.current.contains(e.target as Node)
+      ) {
+        setNotebookMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setNotebookMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [notebookMenuOpen]);
 
   const stopTabAutoScroll = useCallback(() => {
     tabScrollSpeedRef.current = 0;
@@ -641,28 +671,76 @@ export function EditorPane({
                         {PORTAL_MESSAGES.common.saving}
                       </span>
                     )}
-                    <label className="inline-flex items-center gap-1.5">
-                      <FolderInput className="h-3.5 w-3.5 shrink-0" />
-                      <select
-                        value={selectedNote.notebookId ?? ""}
-                        onChange={(e) =>
-                          onMoveNote(
-                            selectedNote.id,
-                            e.target.value ? e.target.value : null
-                          )
-                        }
-                        className="rounded border border-white/10 bg-rail px-2 py-1 text-xs text-text-soft outline-none focus:border-accent"
+                    <div ref={notebookMenuRef} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setNotebookMenuOpen((prev) => !prev)}
+                        title="Assign notebook"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-rail px-2.5 py-1 text-xs text-text-soft transition hover:border-white/20 hover:bg-white/5 hover:text-white cursor-pointer"
                       >
-                        <option value="">
-                          {PORTAL_MESSAGES.notes.defaults.noNotebook}
-                        </option>
-                        {notebooks.map((nb) => (
-                          <option key={nb.id} value={nb.id}>
-                            {nb.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        <FolderInput className="h-3.5 w-3.5 shrink-0 text-subtle" />
+                        <span className="max-w-[140px] truncate">
+                          {notebooks.find((n) => n.id === selectedNote.notebookId)
+                            ?.name ?? PORTAL_MESSAGES.notes.defaults.noNotebook}
+                        </span>
+                        <ChevronDown className="h-3 w-3 shrink-0 text-faint" />
+                      </button>
+
+                      {notebookMenuOpen && (
+                        <div
+                          role="menu"
+                          className="absolute left-0 right-auto top-full z-40 mt-1.5 w-52 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-white/10 bg-sidebar shadow-xl shadow-black/45 sm:left-auto sm:right-0"
+                        >
+                          <div className="cryptnotes-scroll-y max-h-56 overflow-y-auto p-1">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                onMoveNote(selectedNote.id, null);
+                                setNotebookMenuOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                                !selectedNote.notebookId
+                                  ? "bg-hover-active font-medium text-white"
+                                  : "text-text-soft hover:bg-white/5 hover:text-white"
+                              }`}
+                            >
+                              <span className="truncate">
+                                {PORTAL_MESSAGES.notes.defaults.noNotebook}
+                              </span>
+                              {!selectedNote.notebookId && (
+                                <Check className="h-3.5 w-3.5 shrink-0 text-accent" />
+                              )}
+                            </button>
+
+                            {notebooks.map((nb) => {
+                              const isActive = nb.id === selectedNote.notebookId;
+                              return (
+                                <button
+                                  key={nb.id}
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    onMoveNote(selectedNote.id, nb.id);
+                                    setNotebookMenuOpen(false);
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                                    isActive
+                                      ? "bg-hover-active font-medium text-white"
+                                      : "text-text-soft hover:bg-white/5 hover:text-white"
+                                  }`}
+                                >
+                                  <span className="truncate">{nb.name}</span>
+                                  {isActive && (
+                                    <Check className="h-3.5 w-3.5 shrink-0 text-accent" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               }

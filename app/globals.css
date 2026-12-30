@@ -135,6 +135,62 @@ body {
   font-size: 0.85rem;
 }
 
+/* Syntax highlighting colors (lowlight / highlight.js) */
+.cryptnotes-code-block .hljs-comment,
+.cryptnotes-code-block .hljs-quote {
+  color: var(--color-dim);
+  font-style: italic;
+}
+
+.cryptnotes-code-block .hljs-keyword,
+.cryptnotes-code-block .hljs-selector-tag,
+.cryptnotes-code-block .hljs-doctag {
+  color: #c792ea;
+}
+
+.cryptnotes-code-block .hljs-string,
+.cryptnotes-code-block .hljs-regexp,
+.cryptnotes-code-block .hljs-addition,
+.cryptnotes-code-block .hljs-template-variable {
+  color: #a9dc76;
+}
+
+.cryptnotes-code-block .hljs-number,
+.cryptnotes-code-block .hljs-literal,
+.cryptnotes-code-block .hljs-symbol,
+.cryptnotes-code-block .hljs-bullet {
+  color: #f78c6c;
+}
+
+.cryptnotes-code-block .hljs-title,
+.cryptnotes-code-block .hljs-title\.function_,
+.cryptnotes-code-block .hljs-section {
+  color: #82aaff;
+}
+
+.cryptnotes-code-block .hljs-type,
+.cryptnotes-code-block .hljs-title\.class_,
+.cryptnotes-code-block .hljs-built_in {
+  color: #ffcb6b;
+}
+
+.cryptnotes-code-block .hljs-attr,
+.cryptnotes-code-block .hljs-attribute,
+.cryptnotes-code-block .hljs-property,
+.cryptnotes-code-block .hljs-variable {
+  color: var(--color-accent);
+}
+
+.cryptnotes-code-block .hljs-tag,
+.cryptnotes-code-block .hljs-name,
+.cryptnotes-code-block .hljs-deletion {
+  color: #f07178;
+}
+
+.cryptnotes-code-block .hljs-meta {
+  color: #89ddff;
+}
+
 .cryptnotes-editor blockquote {
   border-left: 3px solid var(--color-accent);
   padding-left: 1rem;
