@@ -67,7 +67,7 @@ export const PORTAL_MESSAGES = {
       collapseSidebar: "Collapse sidebar",
     },
     search: {
-      notes: "Search in Notes",
+      notes: "Search Notes",
       notebooks: "Search notebooks",
     },
     sections: {
