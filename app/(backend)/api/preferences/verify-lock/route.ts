@@ -1,0 +1,106 @@
+import { NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/libs/db";
+import { notes, userPreferences } from "@/libs/schema";
+import { verifyPassword } from "@/libs/auth";
+import { getSession } from "@/libs/session";
+import { verifyLockPasswordSchema } from "@/libs/validators/preferences";
+import { BACKEND_MESSAGES } from "@/libs/messages/backend";
+
+export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json(
+      { error: BACKEND_MESSAGES.common.unauthorized },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const parsed = verifyLockPasswordSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: BACKEND_MESSAGES.common.validationFailed },
+        { status: 400 }
+      );
+    }
+
+    const { scope, password, noteId } = parsed.data;
+
+    if (scope === "app") {
+      const [prefs] = await db
+        .select({ appLockPasswordHash: userPreferences.appLockPasswordHash })
+        .from(userPreferences)
+        .where(eq(userPreferences.userId, session.userId))
+        .limit(1);
+
+      if (!prefs?.appLockPasswordHash) {
+        return NextResponse.json({ valid: true });
+      }
+
+      const valid = await verifyPassword(password, prefs.appLockPasswordHash);
+      if (!valid) {
+        return NextResponse.json(
+          { valid: false, error: "Incorrect app lock password" },
+          { status: 401 }
+        );
+      }
+
+      return NextResponse.json({ valid: true });
+    }
+
+    // Note lock verification
+    let targetHash: string | null = null;
+    if (noteId) {
+      const [note] = await db
+        .select({ lockPasswordHash: notes.lockPasswordHash })
+        .from(notes)
+        .where(and(eq(notes.id, noteId), eq(notes.userId, session.userId)))
+        .limit(1);
+
+      if (!note) {
+        return NextResponse.json(
+          { error: BACKEND_MESSAGES.notes.notFound },
+          { status: 404 }
+        );
+      }
+      targetHash = note.lockPasswordHash ?? null;
+    }
+
+    if (!targetHash) {
+      const [prefs] = await db
+        .select({
+          sharedNoteLockPasswordHash: userPreferences.sharedNoteLockPasswordHash,
+        })
+        .from(userPreferences)
+        .where(eq(userPreferences.userId, session.userId))
+        .limit(1);
+
+      targetHash = prefs?.sharedNoteLockPasswordHash ?? null;
+    }
+
+    if (!targetHash) {
+      return NextResponse.json(
+        { valid: false, error: "No lock password is configured" },
+        { status: 400 }
+      );
+    }
+
+    const valid = await verifyPassword(password, targetHash);
+    if (!valid) {
+      return NextResponse.json(
+        { valid: false, error: "Incorrect note lock password" },
+        { status: 401 }
+      );
+    }
+
+    return NextResponse.json({ valid: true });
+  } catch (err) {
+    console.error("Verify lock error:", err);
+    return NextResponse.json(
+      { error: BACKEND_MESSAGES.common.internalServerError },
+      { status: 500 }
+    );
+  }
+}

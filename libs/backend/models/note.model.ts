@@ -29,6 +29,8 @@ export type UpdateNotePayload = {
   isPinned?: boolean;
   isArchived?: boolean;
   isReadonly?: boolean;
+  isLocked?: boolean;
+  lockPassword?: string | null;
   position?: number;
   deletedAt?: string | null;
   encryptionVersion?: number;

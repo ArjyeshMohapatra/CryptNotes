@@ -74,6 +74,8 @@ export const notes = pgTable("notes", {
   isPinned: boolean("is_pinned").notNull().default(false),
   isArchived: boolean("is_archived").notNull().default(false),
   isReadonly: boolean("is_readonly").notNull().default(false),
+  isLocked: boolean("is_locked").notNull().default(false),
+  lockPasswordHash: text("lock_password_hash"),
   position: integer("position").notNull().default(0),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   encryptionVersion: integer("encryption_version").notNull().default(1),
@@ -98,3 +100,20 @@ export const noteBlocks = pgTable(
   },
   (table) => [unique("note_blocks_id_note_id_unique").on(table.id, table.noteId)]
 );
+
+export const userPreferences = pgTable("user_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  appLockEnabled: boolean("app_lock_enabled").notNull().default(false),
+  appLockPasswordHash: text("app_lock_password_hash"),
+  noteLockEnabled: boolean("note_lock_enabled").notNull().default(false),
+  noteLockMode: varchar("note_lock_mode", { length: 20 })
+    .notNull()
+    .default("shared"),
+  sharedNoteLockPasswordHash: text("shared_note_lock_password_hash"),
+  openTabIds: jsonb("open_tab_ids").$type<string[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
