@@ -180,6 +180,58 @@ export async function unwrapMasterKey(
   );
 }
 
+// Re-wrap the existing Master Key with a new password during Change Password.
+export async function rewrapMasterKey(
+  currentPassword: string,
+  newPassword: string,
+  encryption: {
+    kdfSalt: string;
+    kdfParameters: KdfParameters;
+    wrappedMasterKey: string;
+    wrapNonce: string;
+  },
+  nextParams: KdfParameters = DEFAULT_KDF_PARAMS
+) {
+  const currentSalt = base64ToBytes(encryption.kdfSalt);
+  const currentNonce = base64ToBytes(encryption.wrapNonce);
+  const currentWrapped = base64ToBytes(encryption.wrappedMasterKey);
+
+  const currentWrappingKey = await deriveWrappingKey(
+    currentPassword,
+    currentSalt,
+    encryption.kdfParameters
+  );
+
+  // Temporarily extractable only in memory to re-wrap under the new password.
+  const tempMasterKey = await crypto.subtle.unwrapKey(
+    "raw",
+    currentWrapped,
+    currentWrappingKey,
+    { name: "AES-GCM", iv: currentNonce },
+    { name: "AES-GCM", length: 256 },
+    true,
+    ["encrypt", "decrypt"]
+  );
+
+  const newSalt = crypto.getRandomValues(new Uint8Array(16));
+  const newNonce = crypto.getRandomValues(new Uint8Array(12));
+  const newWrappingKey = await deriveWrappingKey(newPassword, newSalt, nextParams);
+
+  const rewrappedBuffer = await crypto.subtle.wrapKey(
+    "raw",
+    tempMasterKey,
+    newWrappingKey,
+    { name: "AES-GCM", iv: newNonce }
+  );
+
+  return {
+    kdfSalt: bytesToBase64(newSalt),
+    kdfParameters: nextParams,
+    wrappedMasterKey: bytesToBase64(new Uint8Array(rewrappedBuffer)),
+    wrapNonce: bytesToBase64(newNonce),
+  };
+}
+
 export type EncryptedField = {
   ciphertext: string;
   nonce: string;

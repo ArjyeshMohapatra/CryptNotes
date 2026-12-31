@@ -175,6 +175,7 @@ export async function decryptNoteRow( row: ApiNote, masterKey: CryptoKey ): Prom
     isPinned: row.isPinned,
     isArchived: row.isArchived,
     isReadonly: row.isReadonly ?? false,
+    isLocked: row.isLocked ?? false,
     position: row.position,
     updatedAt: row.updatedAt,
   };

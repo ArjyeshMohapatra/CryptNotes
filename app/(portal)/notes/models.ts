@@ -35,6 +35,7 @@ export type ApiNote = {
   isPinned: boolean;
   isArchived: boolean;
   isReadonly: boolean;
+  isLocked: boolean;
   position: number;
   deletedAt: string | null;
   encryptionVersion: number;
@@ -50,8 +51,18 @@ export type DecryptedNote = {
   isPinned: boolean;
   isArchived: boolean;
   isReadonly: boolean;
+  isLocked: boolean;
   position: number;
   updatedAt: string;
+};
+
+export type UserPreferencesDto = {
+  appLockEnabled: boolean;
+  hasAppLockPassword: boolean;
+  noteLockEnabled: boolean;
+  noteLockMode: "shared" | "per_note";
+  hasSharedNoteLockPassword: boolean;
+  openTabIds: string[];
 };
 
 export type NavView = "all" | "notebooks" | "favorites" | "bin";

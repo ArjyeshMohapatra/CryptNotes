@@ -12,6 +12,8 @@ import {
   FileText,
   FolderInput,
   Loader2,
+  Lock,
+  LockOpen,
   Maximize2,
   Minimize2,
   Pin,
@@ -60,6 +62,11 @@ type EditorPaneProps = {
     note: DecryptedNote,
     patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean }
   ) => void;
+  noteLockEnabled: boolean;
+  onToggleLockNote: (note: DecryptedNote) => void;
+  isSelectedNoteLocked: boolean;
+  onUnlockSelectedNote: () => void;
+  onOpenMobileTabSwitcher: () => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -89,6 +96,11 @@ export function EditorPane({
   onSaveContent,
   onMoveNote,
   onPatchNoteFlags,
+  noteLockEnabled,
+  onToggleLockNote,
+  isSelectedNoteLocked,
+  onUnlockSelectedNote,
+  onOpenMobileTabSwitcher,
   onSoftDeleteNote,
   isFullscreen,
   onToggleFullscreen,
@@ -406,6 +418,16 @@ export function EditorPane({
             </span>
           )}
 
+          <button
+            type="button"
+            onClick={onOpenMobileTabSwitcher}
+            title="Open tabs"
+            aria-label={`${openTabs.length} open tabs`}
+            className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-[5px] border-[1.5px] border-text-soft/75 px-1 text-[11px] font-semibold leading-none text-text-soft transition hover:border-white hover:text-white md:hidden cursor-pointer"
+          >
+            {openTabs.length}
+          </button>
+
           {openTabs.length > 0 && (
             <div
               ref={tabStripRef}
@@ -499,116 +521,149 @@ export function EditorPane({
 
         {selectedNote && (
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => editorRef.current?.chain().focus().undo().run()}
-              disabled={!historyState.canUndo}
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo"
-              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => editorRef.current?.chain().focus().redo().run()}
-              disabled={!historyState.canRedo}
-              title="Redo (Ctrl+Y)"
-              aria-label="Redo"
-              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
-            >
-              <Redo2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => flushSave()}
-              disabled={saveStatus === "saving" || isEmptyUntitledDraft}
-              title={
-                isEmptyUntitledDraft
-                  ? "Add a title or content first"
-                  : "Save (Ctrl+S)"
-              }
-              aria-label="Save note"
-              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                saveStatus === "dirty"
-                  ? "bg-white/10 text-amber-300"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Save className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchOpen((prev) => !prev)}
-              title="Search in note (Ctrl+F)"
-              aria-label="Search in note"
-              aria-pressed={searchOpen}
-              className={`rounded p-1.5 transition cursor-pointer ${
-                searchOpen
-                  ? "bg-white/10 text-accent"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Search className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={isEmptyUntitledDraft}
-              onClick={() =>
-                onPatchNoteFlags(selectedNote, {
-                  isPinned: !selectedNote.isPinned,
-                })
-              }
-              title={
-                isEmptyUntitledDraft
-                  ? "Add a title or content first"
-                  : selectedNote.isPinned
-                    ? PORTAL_MESSAGES.common.unpin
-                    : PORTAL_MESSAGES.common.pin
-              }
-              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                selectedNote.isPinned
-                  ? "bg-white/10 text-accent"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Pin className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={isEmptyUntitledDraft}
-              onClick={() =>
-                onPatchNoteFlags(selectedNote, {
-                  isFavorite: !selectedNote.isFavorite,
-                })
-              }
-              title={
-                isEmptyUntitledDraft
-                  ? "Add a title or content first"
-                  : selectedNote.isFavorite
-                    ? PORTAL_MESSAGES.common.unfavorite
-                    : PORTAL_MESSAGES.common.favorite
-              }
-              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                selectedNote.isFavorite
-                  ? "bg-white/10 text-accent"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Star
-                className={`h-3.5 w-3.5 ${
-                  selectedNote.isFavorite ? "fill-accent" : ""
+            {!isSelectedNoteLocked && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => editorRef.current?.chain().focus().undo().run()}
+                  disabled={!historyState.canUndo}
+                  title="Undo (Ctrl+Z)"
+                  aria-label="Undo"
+                  className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => editorRef.current?.chain().focus().redo().run()}
+                  disabled={!historyState.canRedo}
+                  title="Redo (Ctrl+Y)"
+                  aria-label="Redo"
+                  className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+                >
+                  <Redo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => flushSave()}
+                  disabled={saveStatus === "saving" || isEmptyUntitledDraft}
+                  title={
+                    isEmptyUntitledDraft
+                      ? "Add a title or content first"
+                      : "Save (Ctrl+S)"
+                  }
+                  aria-label="Save note"
+                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    saveStatus === "dirty"
+                      ? "bg-white/10 text-amber-300"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Save className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen((prev) => !prev)}
+                  title="Search in note (Ctrl+F)"
+                  aria-label="Search in note"
+                  aria-pressed={searchOpen}
+                  className={`rounded p-1.5 transition cursor-pointer ${
+                    searchOpen
+                      ? "bg-white/10 text-accent"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Search className="h-3.5 w-3.5" />
+                </button>
+                <button
+                type="button"
+                disabled={isEmptyUntitledDraft}
+                onClick={() => onToggleLockNote(selectedNote)}
+                title={
+                  selectedNote.isLocked
+                    ? "Remove lock permanently"
+                    : "Lock note"
+                }
+                aria-label={
+                  selectedNote.isLocked ? "Remove note lock" : "Lock note"
+                }
+                className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                  selectedNote.isLocked
+                    ? "bg-accent/20 text-accent hover:bg-accent/30"
+                    : "text-subtle hover:bg-white/5 hover:text-white"
                 }`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => onSoftDeleteNote(selectedNote)}
-              title={PORTAL_MESSAGES.common.delete}
-              className="rounded p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+              >
+                {selectedNote.isLocked ? (
+                  <Lock className="h-3.5 w-3.5" />
+                ) : (
+                  <LockOpen className="h-3.5 w-3.5" />
+                )}
+              </button>
+              </>
+            )}
+
+            {!isSelectedNoteLocked && (
+              <>
+                <button
+                  type="button"
+                  disabled={isEmptyUntitledDraft}
+                  onClick={() =>
+                    onPatchNoteFlags(selectedNote, {
+                      isPinned: !selectedNote.isPinned,
+                    })
+                  }
+                  title={
+                    isEmptyUntitledDraft
+                      ? "Add a title or content first"
+                      : selectedNote.isPinned
+                        ? PORTAL_MESSAGES.common.unpin
+                        : PORTAL_MESSAGES.common.pin
+                  }
+                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    selectedNote.isPinned
+                      ? "bg-white/10 text-accent"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Pin className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={isEmptyUntitledDraft}
+                  onClick={() =>
+                    onPatchNoteFlags(selectedNote, {
+                      isFavorite: !selectedNote.isFavorite,
+                    })
+                  }
+                  title={
+                    isEmptyUntitledDraft
+                      ? "Add a title or content first"
+                      : selectedNote.isFavorite
+                        ? PORTAL_MESSAGES.common.unfavorite
+                        : PORTAL_MESSAGES.common.favorite
+                  }
+                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    selectedNote.isFavorite
+                      ? "bg-white/10 text-accent"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Star
+                    className={`h-3.5 w-3.5 ${
+                      selectedNote.isFavorite ? "fill-accent" : ""
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSoftDeleteNote(selectedNote)}
+                  title={PORTAL_MESSAGES.common.delete}
+                  className="rounded p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -636,7 +691,28 @@ export function EditorPane({
       {/* Document Writing Area */}
       <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
         {selectedNote ? (
-          loadingContent ? (
+          isSelectedNoteLocked ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-accent/40 bg-surface-deep text-accent">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-white">
+                  {selectedNote.title}
+                </h2>
+                <p className="text-xs text-muted">
+                  This note is locked. Enter its password to view or edit it.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onUnlockSelectedNote}
+                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover cursor-pointer"
+              >
+                Unlock note
+              </button>
+            </div>
+          ) : loadingContent ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-sm text-subtle">
               <Loader2 className="h-4 w-4 animate-spin" />
               {PORTAL_MESSAGES.notes.empty.loadingContent}

@@ -17,6 +17,8 @@ import {
   ChevronRight,
   FilePenLine,
   Loader2,
+  Lock,
+  LockOpen,
   Menu,
   Pencil,
   Pin,
@@ -67,10 +69,14 @@ type ListSidebarProps = {
   onSelectTrashedNote: (note: DecryptedNote) => void;
   onRestoreNote: (note: DecryptedNote) => void;
   onPermanentDeleteNote: (note: DecryptedNote) => void;
+  hasBinItems: boolean;
+  onEmptyBin: () => void;
   selectedNoteId: string | null;
   onSelectNote: (note: DecryptedNote) => void;
   onRenameNote: (noteId: string, title: string) => Promise<boolean>;
   onPatchNoteFlags: ( note: DecryptedNote, patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean } ) => void;
+  noteLockEnabled: boolean;
+  onToggleLockNote: (note: DecryptedNote) => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
 };
 
@@ -105,10 +111,14 @@ export function ListSidebar({
   onSelectTrashedNote,
   onRestoreNote,
   onPermanentDeleteNote,
+  hasBinItems,
+  onEmptyBin,
   selectedNoteId,
   onSelectNote,
   onRenameNote,
   onPatchNoteFlags,
+  noteLockEnabled,
+  onToggleLockNote,
   onSoftDeleteNote,
 }: ListSidebarProps) {
   const [showNewNotebook, setShowNewNotebook] = useState(false);
@@ -311,6 +321,7 @@ export function ListSidebar({
             >
               <span className="truncate font-normal">{note.title}</span>
               <span className="flex shrink-0 items-center gap-1.5 group-hover:hidden">
+                {note.isLocked && ( <Lock className="h-3 w-3 text-accent" /> )}
                 {note.isFavorite && ( <Star className="h-3 w-3 text-accent" /> )}
                 <span className="text-[11px] text-faint"> {formatRelativeTime(note.updatedAt)} </span>
               </span>
@@ -425,17 +436,19 @@ export function ListSidebar({
     >
       <div className="flex h-full w-full shrink-0 flex-col md:w-[var(--inner-width)]">
       {/* Search header: bottom on mobile for one-hand reach, top on desktop */}
-      <div className="order-2 flex h-12 shrink-0 items-center border-t border-white/10 px-3 md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5">
-        <div className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-surface-deep px-2.5 py-1.5">
+      <div className="order-2 flex h-12 shrink-0 items-center gap-2 border-t border-white/10 px-3 md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-white/10 bg-surface-deep px-2.5 py-1.5">
           <Search className="h-3.5 w-3.5 shrink-0 text-faint" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={
-              navView === "notebooks" && !selectedNotebook
-                ? PORTAL_MESSAGES.notes.search.notebooks
-                : PORTAL_MESSAGES.notes.search.notes
+              navView === "bin"
+                ? "Search in bin..."
+                : navView === "notebooks" && !selectedNotebook
+                  ? PORTAL_MESSAGES.notes.search.notebooks
+                  : PORTAL_MESSAGES.notes.search.notes
             }
             className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-faint outline-none"
           />
@@ -449,6 +462,18 @@ export function ListSidebar({
             </button>
           )}
         </div>
+
+        {navView === "bin" && hasBinItems && (
+          <button
+            type="button"
+            onClick={onEmptyBin}
+            title="Permanently delete all items in bin"
+            aria-label="Permanently delete all items in bin"
+            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md border border-red-400/25 bg-red-500/15 text-red-300 transition hover:bg-red-500/25 hover:text-red-200 md:flex cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {/* List content */}
@@ -772,20 +797,34 @@ export function ListSidebar({
 
       {/* Mobile floating circular action buttons above bottom search bar */}
       <div className="pointer-events-none absolute right-4 bottom-16 z-20 flex flex-col items-center gap-3 md:hidden">
-        <button
-          type="button"
-          onClick={onCreateNote}
-          disabled={creatingNote}
-          title="New note"
-          aria-label="New note"
-          className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent text-btn-ink shadow-lg shadow-black/35 transition hover:bg-accent-hover active:scale-95 disabled:opacity-60 cursor-pointer"
-        >
-          {creatingNote ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
-          ) : (
-            <Plus className="h-5 w-5" strokeWidth={2.2} />
-          )}
-        </button>
+        {navView === "all" && (
+          <button
+            type="button"
+            onClick={onCreateNote}
+            disabled={creatingNote}
+            title="New note"
+            aria-label="New note"
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent text-btn-ink shadow-lg shadow-black/35 transition hover:bg-accent-hover active:scale-95 disabled:opacity-60 cursor-pointer"
+          >
+            {creatingNote ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Plus className="h-5 w-5" strokeWidth={2.2} />
+            )}
+          </button>
+        )}
+
+        {navView === "bin" && hasBinItems && (
+          <button
+            type="button"
+            onClick={onEmptyBin}
+            title="Permanently delete all items in bin"
+            aria-label="Permanently delete all items in bin"
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-500/90 text-white shadow-lg shadow-black/35 transition hover:bg-red-500 active:scale-95 cursor-pointer"
+          >
+            <Trash2 className="h-5 w-5" strokeWidth={2} />
+          </button>
+        )}
 
         <button
           type="button"
@@ -902,6 +941,27 @@ export function ListSidebar({
                 <Pencil className="h-3.5 w-3.5 text-subtle" />
                 <span>{PORTAL_MESSAGES.common.rename}</span>
               </button>
+
+              {noteLockEnabled && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onToggleLockNote(contextMenu.item);
+                    setContextMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
+                >
+                  {contextMenu.item.isLocked ? (
+                    <LockOpen className="h-3.5 w-3.5 text-accent" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-subtle" />
+                  )}
+                  <span>
+                    {contextMenu.item.isLocked ? "Remove lock" : "Lock note"}
+                  </span>
+                </button>
+              )}
 
               <div className="my-1 border-t border-white/10" />
 

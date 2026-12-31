@@ -7,6 +7,12 @@ import { Lock } from "lucide-react";
 import { AuthLoader } from "@/components/AuthLoader";
 import { useCrypto } from "@/libs/crypto-context";
 import { decryptText, encryptText } from "@/libs/crypto-client";
+import {
+  clearEncryptedDraftsForUser,
+  deleteEncryptedDraft,
+  loadEncryptedDraftsForUser,
+  saveEncryptedDraft,
+} from "@/libs/draft-store";
 import type {
   ApiNote,
   ApiNoteBlock,
@@ -15,6 +21,7 @@ import type {
   DecryptedNotebook,
   NavView,
   SaveStatus,
+  UserPreferencesDto,
 } from "./models";
 import {
   DRAFT_NOTE_ID,
@@ -28,8 +35,45 @@ import {
 import { IconRail } from "./IconRail";
 import { DEFAULT_SIDEBAR_WIDTH, ListSidebar } from "./ListSidebar";
 import { EditorPane } from "./EditorPane";
+import { SettingsModal } from "./SettingsModal";
+import { AppLockScreen } from "./AppLockScreen";
+import { MobileTabSwitcher } from "./MobileTabSwitcher";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { PORTAL_MESSAGES } from "@/libs/messages/portal";
+
+const LOCK_SYNC_CHANNEL = "cryptnotes_lock_sync";
+
+function extractNotePreview(content: JSONContent | null): string {
+  if (!content) return "";
+  const parts: string[] = [];
+  function walk(node: JSONContent) {
+    if (parts.join(" ").length > 160) return;
+    if (node.type === "text" && node.text) {
+      parts.push(node.text);
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) walk(child);
+    }
+  }
+  walk(content);
+  return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 140);
+}
+
+function broadcastLockEvent(
+  event:
+    | { type: "NOTE_LOCKED"; noteId: string }
+    | { type: "NOTE_LOCK_REMOVED"; noteId: string }
+    | { type: "LOCK_ALL_NOTES" }
+) {
+  if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
+  try {
+    const channel = new BroadcastChannel(LOCK_SYNC_CHANNEL);
+    channel.postMessage(event);
+    channel.close();
+  } catch {
+    // BroadcastChannel unavailable
+  }
+}
 
 export default function NotesPage() {
   const router = useRouter();
@@ -128,18 +172,49 @@ export default function NotesPage() {
     | { kind: "note-permanent"; item: DecryptedNote }
     | { kind: "notebook-trash"; item: DecryptedNotebook }
     | { kind: "notebook-permanent"; item: DecryptedNotebook }
+    | { kind: "empty-bin" }
     | null
   >(null);
   const [affectLinkedNotes, setAffectLinkedNotes] = useState(false);
   const [confirmLoading, setConfirmLoading] = useState(false);
 
+  // Settings, App Lock, Note Lock, and mobile tab switcher state
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mobileTabSwitcherOpen, setMobileTabSwitcherOpen] = useState(false);
+  const [tabPreviews, setTabPreviews] = useState<Record<string, string>>({});
+  const tabsLoadedFromDbRef = useRef(false);
+  const [preferences, setPreferences] = useState<UserPreferencesDto>({
+    appLockEnabled: false,
+    hasAppLockPassword: false,
+    noteLockEnabled: false,
+    noteLockMode: "shared",
+    hasSharedNoteLockPassword: false,
+    openTabIds: [],
+  });
+  const [isAppLocked, setIsAppLocked] = useState(false);
+  const [unlockedNoteIds, setUnlockedNoteIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [noteLockModal, setNoteLockModal] = useState<
+    | null
+    | { kind: "set-per-note"; note: DecryptedNote }
+    | { kind: "unlock"; note: DecryptedNote }
+    | { kind: "remove"; note: DecryptedNote }
+  >(null);
+  const [noteLockPwd1, setNoteLockPwd1] = useState("");
+  const [noteLockPwd2, setNoteLockPwd2] = useState("");
+  const [noteLockError, setNoteLockError] = useState<string | null>(null);
+  const [noteLockLoading, setNoteLockLoading] = useState(false);
+
   const loadWorkspace = useCallback(async (key: CryptoKey) => {
-    const [nbRes, trashedNbRes, notesRes, trashedRes] = await Promise.all([
-      fetch("/api/notebooks", { cache: "no-store" }),
-      fetch("/api/notebooks?trashed=true", { cache: "no-store" }),
-      fetch("/api/notes", { cache: "no-store" }),
-      fetch("/api/notes?trashed=true", { cache: "no-store" }),
-    ]);
+    const [nbRes, trashedNbRes, notesRes, trashedRes, prefsRes] =
+      await Promise.all([
+        fetch("/api/notebooks", { cache: "no-store" }),
+        fetch("/api/notebooks?trashed=true", { cache: "no-store" }),
+        fetch("/api/notes", { cache: "no-store" }),
+        fetch("/api/notes?trashed=true", { cache: "no-store" }),
+        fetch("/api/preferences", { cache: "no-store" }),
+      ]);
 
     if (!nbRes.ok || !trashedNbRes.ok || !notesRes.ok || !trashedRes.ok) {
       throw new Error(PORTAL_MESSAGES.notes.errors.loadWorkspace);
@@ -149,6 +224,9 @@ export default function NotesPage() {
     const trashedNbData = (await trashedNbRes.json()) as { notebooks: ApiNotebook[] };
     const notesData = (await notesRes.json()) as { notes: ApiNote[] };
     const trashedData = (await trashedRes.json()) as { notes: ApiNote[] };
+    const prefsData = prefsRes.ok
+      ? ((await prefsRes.json()) as { preferences: UserPreferencesDto })
+      : null;
 
     const [
       decryptedNotebooks,
@@ -177,7 +255,59 @@ export default function NotesPage() {
       trashedNotebooks: sortNotebooks(decryptedTrashedNotebooks),
       notes: sortNotes(decryptedNotes),
       trashedNotes: sortNotes(decryptedTrashed),
+      preferences: prefsData?.preferences ?? null,
     };
+  }, []);
+
+  // Flush any encrypted drafts saved in IndexedDB (e.g. from a large note whose
+  // save was interrupted by a page refresh or browser close), then delete them.
+  const flushPendingEncryptedDrafts = useCallback(async (userId: string) => {
+    try {
+      const pending = await loadEncryptedDraftsForUser(userId);
+      if (pending.length === 0) return;
+
+      for (const draft of pending) {
+        try {
+          const res = await fetch(
+            `/api/notes/${encodeURIComponent(draft.noteId)}/blocks`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                blockId: draft.blockId,
+                type: "text",
+                position: 0,
+                contentCiphertext: draft.contentCiphertext,
+                contentNonce: draft.contentNonce,
+              }),
+            }
+          );
+
+          if (res.ok) {
+            const data = (await res.json()) as { noteUpdatedAt?: string };
+            await deleteEncryptedDraft(userId, draft.noteId);
+            if (data.noteUpdatedAt) {
+              setNotes((prev) =>
+                sortNotes(
+                  prev.map((n) =>
+                    n.id === draft.noteId
+                      ? { ...n, updatedAt: data.noteUpdatedAt! }
+                      : n
+                  )
+                )
+              );
+            }
+          } else if (res.status === 404) {
+            // Note was deleted on the server — drop the orphaned draft
+            await deleteEncryptedDraft(userId, draft.noteId);
+          }
+        } catch {
+          // Keep draft in IndexedDB to retry on next load
+        }
+      }
+    } catch {
+      // IndexedDB unavailable
+    }
   }, []);
 
   useEffect(() => {
@@ -185,8 +315,11 @@ export default function NotesPage() {
     let active = true;
 
     Promise.resolve()
-      .then(() => {
+      .then(async () => {
         if (active) setLoadingWorkspace(true);
+        if (user?.id) {
+          await flushPendingEncryptedDrafts(user.id);
+        }
         return loadWorkspace(masterKey);
       })
       .then((result) => {
@@ -195,6 +328,23 @@ export default function NotesPage() {
         setTrashedNotebooks(result.trashedNotebooks);
         setNotes(result.notes);
         setTrashedNotes(result.trashedNotes);
+        if (result.preferences) {
+          setPreferences(result.preferences);
+          if (result.preferences.appLockEnabled) {
+            setIsAppLocked(true);
+          }
+          const validIds = new Set([
+            ...result.notes.map((n) => n.id),
+            ...result.trashedNotes.map((n) => n.id),
+          ]);
+          const restoredTabs = (result.preferences.openTabIds ?? []).filter(
+            (id) => validIds.has(id)
+          );
+          if (restoredTabs.length > 0) {
+            setOpenTabIds(restoredTabs);
+          }
+        }
+        tabsLoadedFromDbRef.current = true;
       })
       .catch((err) => {
         if (!active) return;
@@ -207,7 +357,7 @@ export default function NotesPage() {
     return () => {
       active = false;
     };
-  }, [masterKey, loadWorkspace]);
+  }, [masterKey, user?.id, loadWorkspace, flushPendingEncryptedDrafts]);
 
   const openTabs = useMemo(() => {
     const noteMap = new Map<string, DecryptedNote>();
@@ -272,9 +422,119 @@ export default function NotesPage() {
     return notebooks.filter((nb) => nb.name.toLowerCase().includes(q));
   }, [notebooks, searchQuery]);
 
+  const filteredTrashedNotes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return trashedNotes;
+    return trashedNotes.filter((n) => n.title.toLowerCase().includes(q));
+  }, [trashedNotes, searchQuery]);
+
+  const filteredTrashedNotebooks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return trashedNotebooks;
+    return trashedNotebooks.filter((nb) => nb.name.toLowerCase().includes(q));
+  }, [trashedNotebooks, searchQuery]);
+
+  // Lock the app and re-lock all temporarily unlocked notes when switching browser
+  // tabs, minimizing, closing, or navigating/tampering with the URL.
+  useEffect(() => {
+    function lockAllLocal() {
+      setUnlockedNoteIds((prev) => (prev.size === 0 ? prev : new Set()));
+      if (preferences.appLockEnabled) {
+        setIsAppLocked(true);
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        lockAllLocal();
+      }
+    }
+
+    window.addEventListener("pagehide", lockAllLocal);
+    window.addEventListener("beforeunload", lockAllLocal);
+    window.addEventListener("popstate", lockAllLocal);
+    window.addEventListener("hashchange", lockAllLocal);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", lockAllLocal);
+      window.removeEventListener("beforeunload", lockAllLocal);
+      window.removeEventListener("popstate", lockAllLocal);
+      window.removeEventListener("hashchange", lockAllLocal);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [preferences.appLockEnabled]);
+
+  // Sync note lock/unlock events across browser tabs
+  useEffect(() => {
+    if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
+    const channel = new BroadcastChannel(LOCK_SYNC_CHANNEL);
+
+    channel.onmessage = (e: MessageEvent) => {
+      const msg = e.data as
+        | { type: "NOTE_LOCKED"; noteId?: string }
+        | { type: "NOTE_LOCK_REMOVED"; noteId?: string }
+        | { type: "LOCK_ALL_NOTES" }
+        | null;
+      if (!msg) return;
+
+      if (msg.type === "LOCK_ALL_NOTES") {
+        setUnlockedNoteIds(new Set());
+        setNoteContent(null);
+      } else if (msg.type === "NOTE_LOCKED" && msg.noteId) {
+        const targetId = msg.noteId;
+        setNotes((prev) =>
+          prev.map((n) => (n.id === targetId ? { ...n, isLocked: true } : n))
+        );
+        setUnlockedNoteIds((prev) => {
+          const next = new Set(prev);
+          next.delete(targetId);
+          return next;
+        });
+        if (selectedNoteId === targetId) {
+          setNoteContent(null);
+        }
+      } else if (msg.type === "NOTE_LOCK_REMOVED" && msg.noteId) {
+        const targetId = msg.noteId;
+        setNotes((prev) =>
+          prev.map((n) => (n.id === targetId ? { ...n, isLocked: false } : n))
+        );
+        setUnlockedNoteIds((prev) => {
+          const next = new Set(prev);
+          next.delete(targetId);
+          return next;
+        });
+      }
+    };
+
+    return () => channel.close();
+  }, [selectedNoteId]);
+
+  // Persist open tab order to DB (debounced so drag-reordering doesn't spam API)
+  useEffect(() => {
+    if (!tabsLoadedFromDbRef.current || !masterKey) return;
+    const persistableIds = openTabIds.filter((id) => id !== DRAFT_NOTE_ID);
+
+    const timer = setTimeout(() => {
+      fetch("/api/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ openTabIds: persistableIds }),
+      }).catch(() => {
+        // Ignore transient network errors for tab order persistence
+      });
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [openTabIds, masterKey]);
+
+  const isSelectedNoteLocked = Boolean(
+    selectedNote?.isLocked && !unlockedNoteIds.has(selectedNote.id)
+  );
+
   // Load and decrypt the selected note's primary text block
   useEffect(() => {
     if (!masterKey || !selectedNoteId || selectedNoteId === DRAFT_NOTE_ID) return;
+    if (isSelectedNoteLocked) return;
     if (skipNextContentLoadRef.current) {
       skipNextContentLoadRef.current = false;
       return;
@@ -317,6 +577,10 @@ export default function NotesPage() {
         if (!active) return;
         activeTextBlockIdRef.current = result.blockId;
         setNoteContent(result.content);
+        const snippet = extractNotePreview(result.content);
+        if (selectedNoteId) {
+          setTabPreviews((prev) => ({ ...prev, [selectedNoteId]: snippet }));
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -335,9 +599,18 @@ export default function NotesPage() {
     return () => {
       active = false;
     };
-  }, [masterKey, selectedNoteId]);
+  }, [masterKey, selectedNoteId, isSelectedNoteLocked]);
 
   function selectNote(note: DecryptedNote | null) {
+    // Re-lock the previously open note when switching tabs inside CryptNotes
+    if (selectedNoteId && selectedNoteId !== note?.id) {
+      setUnlockedNoteIds((prev) => {
+        if (!prev.has(selectedNoteId)) return prev;
+        const next = new Set(prev);
+        next.delete(selectedNoteId);
+        return next;
+      });
+    }
     if (note?.id !== DRAFT_NOTE_ID) {
       setDraftNote(null);
       draftNoteRef.current = null;
@@ -531,6 +804,7 @@ export default function NotesPage() {
       isPinned: false,
       isArchived: false,
       isReadonly: false,
+      isLocked: false,
       position: 0,
       updatedAt: now.toISOString(),
     };
@@ -696,6 +970,7 @@ export default function NotesPage() {
       isPinned: false,
       isArchived: false,
       isReadonly: false,
+      isLocked: false,
       position: 0,
       updatedAt: now.toISOString(),
     };
@@ -878,11 +1153,28 @@ export default function NotesPage() {
 
       try {
         const encrypted = await encryptText(jsonString, masterKey);
+        const blockId =
+          selectedNoteId === targetNoteId
+            ? (activeTextBlockIdRef.current ?? undefined)
+            : undefined;
+
+        // Persist the encrypted draft in IndexedDB before sending so large
+        // notes survive page refreshes/unloads where keepalive is disabled.
+        if (user?.id) {
+          saveEncryptedDraft({
+            userId: user.id,
+            noteId: targetNoteId,
+            blockId,
+            contentCiphertext: encrypted.ciphertext,
+            contentNonce: encrypted.nonce,
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {
+            // Non-fatal if IndexedDB is unavailable
+          });
+        }
+
         const body = JSON.stringify({
-          blockId:
-            selectedNoteId === targetNoteId
-              ? (activeTextBlockIdRef.current ?? undefined)
-              : undefined,
+          blockId,
           type: "text",
           position: 0,
           contentCiphertext: encrypted.ciphertext,
@@ -904,6 +1196,12 @@ export default function NotesPage() {
           setSaveStatus("error");
           setError(data.error || PORTAL_MESSAGES.notes.errors.saveContent);
           return false;
+        }
+
+        if (user?.id) {
+          deleteEncryptedDraft(user.id, targetNoteId).catch(() => {
+            // Non-fatal if IndexedDB is unavailable
+          });
         }
 
         if (selectedNoteId === targetNoteId && data.block?.id) {
@@ -928,7 +1226,7 @@ export default function NotesPage() {
         return false;
       }
     },
-    [masterKey, persistDraft, selectedNoteId]
+    [masterKey, user, persistDraft, selectedNoteId]
   );
 
   async function handleMoveNote(noteId: string, notebookId: string | null) {
@@ -1068,11 +1366,40 @@ export default function NotesPage() {
     }
   }
 
+  async function executeEmptyBin() {
+    setError(null);
+    try {
+      const noteDeletes = trashedNotes.map((n) =>
+        fetch(`/api/notes/${n.id}`, { method: "DELETE" })
+      );
+      await Promise.all(noteDeletes);
+
+      const notebookDeletes = trashedNotebooks.map((nb) =>
+        fetch(`/api/notebooks/${nb.id}?notesAction=delete`, {
+          method: "DELETE",
+        })
+      );
+      await Promise.all(notebookDeletes);
+
+      const deletedNoteIds = new Set(trashedNotes.map((n) => n.id));
+      setTrashedNotes([]);
+      setTrashedNotebooks([]);
+      setOpenTabIds((prev) => prev.filter((id) => !deletedNoteIds.has(id)));
+      if (selectedNoteId && deletedNoteIds.has(selectedNoteId)) {
+        selectNote(null);
+      }
+    } catch {
+      setError(PORTAL_MESSAGES.notes.errors.deleteNote);
+    }
+  }
+
   async function handleConfirmDelete() {
     if (!pendingDelete) return;
     setConfirmLoading(true);
     try {
-      if (pendingDelete.kind === "notebook-trash") {
+      if (pendingDelete.kind === "empty-bin") {
+        await executeEmptyBin();
+      } else if (pendingDelete.kind === "notebook-trash") {
         await executeSoftDeleteNotebook(
           pendingDelete.item,
           affectLinkedNotes
@@ -1094,12 +1421,187 @@ export default function NotesPage() {
   }
 
   async function handleLogout() {
+    setUnlockedNoteIds(new Set());
+    broadcastLockEvent({ type: "LOCK_ALL_NOTES" });
+    if (user?.id) {
+      clearEncryptedDraftsForUser(user.id).catch(() => {
+        // Non-fatal
+      });
+    }
     try {
       await logout();
     } catch (err) {
       console.error("Logout error:", err);
     } finally {
       router.replace("/auth/login");
+    }
+  }
+
+  async function handleLogoutAllDevices() {
+    try {
+      await fetch("/api/auth/logout-all", { method: "POST" });
+    } catch (err) {
+      console.error("Logout all error:", err);
+    } finally {
+      await handleLogout();
+    }
+  }
+
+  async function handleToggleLockNote(note: DecryptedNote) {
+    if (note.id === DRAFT_NOTE_ID) return;
+
+    if (note.isLocked) {
+      setNoteLockPwd1("");
+      setNoteLockPwd2("");
+      setNoteLockError(null);
+      setNoteLockModal({ kind: "remove", note });
+      return;
+    }
+
+    if (preferences.noteLockMode === "per_note") {
+      setNoteLockPwd1("");
+      setNoteLockPwd2("");
+      setNoteLockError(null);
+      setNoteLockModal({ kind: "set-per-note", note });
+      return;
+    }
+
+    // Shared password mode: lock instantly
+    try {
+      const res = await fetch(`/api/notes/${note.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isLocked: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not lock note.");
+        return;
+      }
+      setNotes((prev) =>
+        prev.map((n) => (n.id === note.id ? { ...n, isLocked: true } : n))
+      );
+      setUnlockedNoteIds((prev) => {
+        const next = new Set(prev);
+        next.delete(note.id);
+        return next;
+      });
+      broadcastLockEvent({ type: "NOTE_LOCKED", noteId: note.id });
+    } catch {
+      setError("Could not lock note.");
+    }
+  }
+
+  function handleCloseAllTabs() {
+    setOpenTabIds([]);
+    setDraftNote(null);
+    draftNoteRef.current = null;
+    setSelectedNoteId(null);
+    setCanvasTitle("");
+    activeTextBlockIdRef.current = null;
+    setNoteContent(null);
+    setUnlockedNoteIds(new Set());
+    setSaveStatus("idle");
+    setEditorSessionKey("none");
+  }
+
+  async function handleConfirmNoteLockModal() {
+    if (!noteLockModal) return;
+    setNoteLockError(null);
+    setNoteLockLoading(true);
+
+    try {
+      if (noteLockModal.kind === "set-per-note") {
+        if (noteLockPwd1.length < 4) {
+          setNoteLockError("Password must be at least 4 characters.");
+          return;
+        }
+        if (noteLockPwd1 !== noteLockPwd2) {
+          setNoteLockError("Passwords do not match.");
+          return;
+        }
+        const res = await fetch(`/api/notes/${noteLockModal.note.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isLocked: true, lockPassword: noteLockPwd1 }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setNoteLockError(data.error || "Could not lock note.");
+          return;
+        }
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === noteLockModal.note.id ? { ...n, isLocked: true } : n
+          )
+        );
+        setUnlockedNoteIds((prev) => {
+          const next = new Set(prev);
+          next.delete(noteLockModal.note.id);
+          return next;
+        });
+        broadcastLockEvent({
+          type: "NOTE_LOCKED",
+          noteId: noteLockModal.note.id,
+        });
+        setNoteLockModal(null);
+      } else {
+        if (!noteLockPwd1) {
+          setNoteLockError("Please enter the note lock password.");
+          return;
+        }
+        const verifyRes = await fetch("/api/preferences/verify-lock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scope: "note",
+            noteId: noteLockModal.note.id,
+            password: noteLockPwd1,
+          }),
+        });
+        const verifyData = await verifyRes.json();
+        if (!verifyRes.ok || !verifyData.valid) {
+          setNoteLockError(verifyData.error || "Incorrect note lock password.");
+          return;
+        }
+
+        if (noteLockModal.kind === "unlock") {
+          setUnlockedNoteIds((prev) => {
+            const next = new Set(prev);
+            next.add(noteLockModal.note.id);
+            return next;
+          });
+        } else {
+          const patchRes = await fetch(`/api/notes/${noteLockModal.note.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isLocked: false }),
+          });
+          if (!patchRes.ok) {
+            setNoteLockError("Could not remove note lock.");
+            return;
+          }
+          setNotes((prev) =>
+            prev.map((n) =>
+              n.id === noteLockModal.note.id ? { ...n, isLocked: false } : n
+            )
+          );
+          setUnlockedNoteIds((prev) => {
+            const next = new Set(prev);
+            next.delete(noteLockModal.note.id);
+            return next;
+          });
+          broadcastLockEvent({
+            type: "NOTE_LOCK_REMOVED",
+            noteId: noteLockModal.note.id,
+          });
+        }
+        setNoteLockModal(null);
+      }
+    } catch {
+      setNoteLockError("Something went wrong. Please try again.");
+    } finally {
+      setNoteLockLoading(false);
     }
   }
 
@@ -1133,6 +1635,25 @@ export default function NotesPage() {
     );
   }
 
+  if (isAppLocked) {
+    return (
+      <AppLockScreen
+        username={user.username}
+        email={user.email}
+        onUnlocked={() => setIsAppLocked(false)}
+        onResetDisabled={() => {
+          setPreferences((prev) => ({
+            ...prev,
+            appLockEnabled: false,
+            hasAppLockPassword: false,
+          }));
+          setIsAppLocked(false);
+        }}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   return (
     <div className="flex h-[var(--app-height,100dvh)] w-full overflow-hidden bg-card text-foreground font-sans md:h-dvh">
       {!isFocusMode && (
@@ -1140,9 +1661,11 @@ export default function NotesPage() {
           <IconRail
             navView={navView}
             username={user.username}
+            email={user.email}
             isMobileOpen={isMobileMenuOpen}
             onCloseMobile={() => setIsMobileMenuOpen(false)}
             onSelectView={handleSelectView}
+            onOpenSettings={() => setSettingsOpen(true)}
             onLogout={handleLogout}
           />
 
@@ -1172,15 +1695,19 @@ export default function NotesPage() {
             onRestoreNotebook={handleRestoreNotebook}
             pinnedNotes={pinnedNotes}
             regularNotes={regularNotes}
-            trashedNotes={trashedNotes}
-            trashedNotebooks={trashedNotebooks}
+            trashedNotes={filteredTrashedNotes}
+            trashedNotebooks={filteredTrashedNotebooks}
             onSelectTrashedNote={selectNote}
             onRestoreNote={handleRestoreNote}
             onPermanentDeleteNote={requestPermanentDeleteNote}
+            hasBinItems={trashedNotes.length > 0 || trashedNotebooks.length > 0}
+            onEmptyBin={() => setPendingDelete({ kind: "empty-bin" })}
             selectedNoteId={selectedNoteId}
             onSelectNote={selectNote}
             onRenameNote={handleRenameNote}
             onPatchNoteFlags={handlePatchNoteFlags}
+            noteLockEnabled={preferences.noteLockEnabled}
+            onToggleLockNote={handleToggleLockNote}
             onSoftDeleteNote={requestSoftDeleteNote}
           />
         </>
@@ -1210,6 +1737,17 @@ export default function NotesPage() {
         onSaveContent={handleSaveNoteContent}
         onMoveNote={handleMoveNote}
         onPatchNoteFlags={handlePatchNoteFlags}
+        noteLockEnabled={preferences.noteLockEnabled}
+        onToggleLockNote={handleToggleLockNote}
+        isSelectedNoteLocked={isSelectedNoteLocked}
+        onUnlockSelectedNote={() => {
+          if (!selectedNote) return;
+          setNoteLockPwd1("");
+          setNoteLockPwd2("");
+          setNoteLockError(null);
+          setNoteLockModal({ kind: "unlock", note: selectedNote });
+        }}
+        onOpenMobileTabSwitcher={() => setMobileTabSwitcherOpen(true)}
         onSoftDeleteNote={requestSoftDeleteNote}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
@@ -1218,28 +1756,33 @@ export default function NotesPage() {
       <ConfirmModal
         open={pendingDelete !== null}
         title={
-          pendingDelete?.kind === "notebook-trash"
-            ? "Move notebook to bin?"
-            : pendingDelete?.kind === "notebook-permanent"
-              ? "Delete notebook permanently?"
-              : pendingDelete?.kind === "note-permanent"
-                ? "Delete note permanently?"
-                : PORTAL_MESSAGES.notes.confirmDelete.noteTitle
+          pendingDelete?.kind === "empty-bin"
+            ? "Empty bin permanently?"
+            : pendingDelete?.kind === "notebook-trash"
+              ? "Move notebook to bin?"
+              : pendingDelete?.kind === "notebook-permanent"
+                ? "Delete notebook permanently?"
+                : pendingDelete?.kind === "note-permanent"
+                  ? "Delete note permanently?"
+                  : PORTAL_MESSAGES.notes.confirmDelete.noteTitle
         }
         message={
-          pendingDelete?.kind === "notebook-trash"
-            ? `Move "${pendingDelete.item.name}" to the bin? You can restore it later.`
-            : pendingDelete?.kind === "notebook-permanent"
-              ? `Permanently delete "${pendingDelete.item.name}"? This action cannot be undone.`
-              : pendingDelete?.kind === "note-permanent"
-                ? `Permanently delete "${pendingDelete.item.title}"? This action cannot be undone.`
-                : pendingDelete
-                  ? PORTAL_MESSAGES.notes.confirmDelete.noteMessage(
-                      pendingDelete.item.title
-                    )
-                  : ""
+          pendingDelete?.kind === "empty-bin"
+            ? "Permanently delete all notes and notebooks in the bin? This action cannot be undone."
+            : pendingDelete?.kind === "notebook-trash"
+              ? `Move "${pendingDelete.item.name}" to the bin? You can restore it later.`
+              : pendingDelete?.kind === "notebook-permanent"
+                ? `Permanently delete "${pendingDelete.item.name}"? This action cannot be undone.`
+                : pendingDelete?.kind === "note-permanent"
+                  ? `Permanently delete "${pendingDelete.item.title}"? This action cannot be undone.`
+                  : pendingDelete
+                    ? PORTAL_MESSAGES.notes.confirmDelete.noteMessage(
+                        pendingDelete.item.title
+                      )
+                    : ""
         }
         confirmLabel={
+          pendingDelete?.kind === "empty-bin" ||
           pendingDelete?.kind === "note-permanent" ||
           pendingDelete?.kind === "notebook-permanent"
             ? "Delete permanently"
@@ -1272,6 +1815,86 @@ export default function NotesPage() {
           </label>
         )}
       </ConfirmModal>
+
+      <ConfirmModal
+        open={noteLockModal !== null}
+        title={
+          noteLockModal?.kind === "set-per-note"
+            ? "Lock this note"
+            : noteLockModal?.kind === "unlock"
+              ? "Unlock note"
+              : "Remove note lock"
+        }
+        message={
+          noteLockModal?.kind === "set-per-note"
+            ? `Enter and confirm a password to lock "${noteLockModal.note.title}".`
+            : noteLockModal?.kind === "unlock"
+              ? `Enter the password to view "${noteLockModal.note.title}".`
+              : noteLockModal
+                ? `Enter the password to permanently unlock "${noteLockModal.note.title}".`
+                : ""
+        }
+        confirmLabel={
+          noteLockModal?.kind === "set-per-note"
+            ? "Lock note"
+            : noteLockModal?.kind === "unlock"
+              ? "Unlock"
+              : "Remove lock"
+        }
+        cancelLabel="Cancel"
+        variant="default"
+        loading={noteLockLoading}
+        onConfirm={handleConfirmNoteLockModal}
+        onCancel={() => {
+          if (!noteLockLoading) setNoteLockModal(null);
+        }}
+      >
+        <div className="space-y-2.5">
+          <input
+            type="password"
+            value={noteLockPwd1}
+            onChange={(e) => setNoteLockPwd1(e.target.value)}
+            placeholder="Enter password"
+            autoFocus
+            className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
+          />
+          {noteLockModal?.kind === "set-per-note" && (
+            <input
+              type="password"
+              value={noteLockPwd2}
+              onChange={(e) => setNoteLockPwd2(e.target.value)}
+              placeholder="Confirm password"
+              className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
+            />
+          )}
+          {noteLockError && (
+            <p className="text-xs text-red-300">{noteLockError}</p>
+          )}
+        </div>
+      </ConfirmModal>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        user={user}
+        preferences={preferences}
+        onPreferencesChange={setPreferences}
+        onLogout={handleLogout}
+        onLogoutAllDevices={handleLogoutAllDevices}
+        onAccountDeleted={handleLogout}
+      />
+
+      <MobileTabSwitcher
+        open={mobileTabSwitcherOpen}
+        tabs={openTabs}
+        activeTabId={selectedNoteId}
+        tabPreviews={tabPreviews}
+        onSelectTab={selectNote}
+        onCloseTab={handleCloseTab}
+        onCloseAll={handleCloseAllTabs}
+        onCreateNote={handleCreateNote}
+        onClose={() => setMobileTabSwitcherOpen(false)}
+      />
     </div>
   );
 }
