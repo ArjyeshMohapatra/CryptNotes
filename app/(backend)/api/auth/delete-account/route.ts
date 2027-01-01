@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     const isValid = await verifyPassword(parsed.data.password, user.passwordHash);
     if (!isValid) {
       return NextResponse.json(
-        { error: "Incorrect password" },
+        { error: BACKEND_MESSAGES.auth.incorrectPassword },
         { status: 401 }
       );
     }

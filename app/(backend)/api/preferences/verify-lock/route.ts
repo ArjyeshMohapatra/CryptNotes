@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       const valid = await verifyPassword(password, prefs.appLockPasswordHash);
       if (!valid) {
         return NextResponse.json(
-          { valid: false, error: "Incorrect app lock password" },
+          { valid: false, error: BACKEND_MESSAGES.preferences.incorrectAppLockPassword },
           { status: 401 }
         );
       }
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
 
     if (!targetHash) {
       return NextResponse.json(
-        { valid: false, error: "No lock password is configured" },
+        { valid: false, error: BACKEND_MESSAGES.preferences.noLockPasswordConfigured },
         { status: 400 }
       );
     }
@@ -90,7 +90,7 @@ export async function POST(req: Request) {
     const valid = await verifyPassword(password, targetHash);
     if (!valid) {
       return NextResponse.json(
-        { valid: false, error: "Incorrect note lock password" },
+        { valid: false, error: BACKEND_MESSAGES.preferences.incorrectNoteLockPassword },
         { status: 401 }
       );
     }

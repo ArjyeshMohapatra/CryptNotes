@@ -8,6 +8,18 @@ export const BACKEND_MESSAGES = {
     invalidCredentials: "Invalid email or password",
     encryptionKeysNotFound: "Encryption keys not found for user",
     userAlreadyExists: "Username or email already exists",
+    currentPasswordIncorrect: "Current password is incorrect",
+    incorrectPassword: "Incorrect password",
+    incorrectAccountPassword: "Incorrect account password",
+  },
+  preferences: {
+    appLockPasswordRequired: "App lock password is required",
+    currentAppLockPasswordRequired:
+      "Current app lock password is required to disable app lock",
+    incorrectAppLockPassword: "Incorrect app lock password",
+    sharedNoteLockPasswordRequired: "Shared note lock password is required",
+    incorrectNoteLockPassword: "Incorrect note lock password",
+    noLockPasswordConfigured: "No lock password is configured",
   },
   notebooks: {
     notFound: "Notebook not found",

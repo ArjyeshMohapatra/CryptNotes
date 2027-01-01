@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     );
     if (!valid) {
       return NextResponse.json(
-        { error: "Incorrect account password" },
+        { error: BACKEND_MESSAGES.auth.incorrectAccountPassword },
         { status: 401 }
       );
     }

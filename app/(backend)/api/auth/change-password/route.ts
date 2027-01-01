@@ -93,7 +93,7 @@ export async function POST(req: Request) {
     );
     if (!isValid) {
       return NextResponse.json(
-        { error: "Current password is incorrect" },
+        { error: BACKEND_MESSAGES.auth.currentPasswordIncorrect },
         { status: 401 }
       );
     }

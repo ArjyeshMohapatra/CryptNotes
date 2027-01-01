@@ -86,7 +86,7 @@ export async function PATCH(req: Request) {
     ) {
       if (!data.currentAppLockPassword) {
         return NextResponse.json(
-          { error: "Current app lock password is required to disable app lock" },
+          { error: BACKEND_MESSAGES.preferences.currentAppLockPasswordRequired },
           { status: 400 }
         );
       }
@@ -96,7 +96,7 @@ export async function PATCH(req: Request) {
       );
       if (!valid) {
         return NextResponse.json(
-          { error: "Incorrect app lock password" },
+          { error: BACKEND_MESSAGES.preferences.incorrectAppLockPassword },
           { status: 401 }
         );
       }
@@ -125,7 +125,7 @@ export async function PATCH(req: Request) {
 
     if (nextAppLockEnabled && !nextAppLockPasswordHash) {
       return NextResponse.json(
-        { error: "App lock password is required" },
+        { error: BACKEND_MESSAGES.preferences.appLockPasswordRequired },
         { status: 400 }
       );
     }
@@ -136,7 +136,7 @@ export async function PATCH(req: Request) {
       !nextSharedNoteLockPasswordHash
     ) {
       return NextResponse.json(
-        { error: "Shared note lock password is required" },
+        { error: BACKEND_MESSAGES.preferences.sharedNoteLockPasswordRequired },
         { status: 400 }
       );
     }
