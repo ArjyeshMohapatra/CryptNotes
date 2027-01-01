@@ -445,7 +445,7 @@ export function ListSidebar({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={
               navView === "bin"
-                ? "Search in bin..."
+                ? PORTAL_MESSAGES.notes.search.bin
                 : navView === "notebooks" && !selectedNotebook
                   ? PORTAL_MESSAGES.notes.search.notebooks
                   : PORTAL_MESSAGES.notes.search.notes
@@ -467,8 +467,8 @@ export function ListSidebar({
           <button
             type="button"
             onClick={onEmptyBin}
-            title="Permanently delete all items in bin"
-            aria-label="Permanently delete all items in bin"
+            title={PORTAL_MESSAGES.notes.bin.emptyAllLabel}
+            aria-label={PORTAL_MESSAGES.notes.bin.emptyAllLabel}
             className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md border border-red-400/25 bg-red-500/15 text-red-300 transition hover:bg-red-500/25 hover:text-red-200 md:flex cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -491,7 +491,7 @@ export function ListSidebar({
               </div>
               {trashedNotes.length === 0 ? (
                 <p className="px-3 py-3 text-xs text-faint">
-                  No deleted notes.
+                  {PORTAL_MESSAGES.notes.empty.noDeletedNotes}
                 </p>
               ) : (
                 <ul>
@@ -818,8 +818,8 @@ export function ListSidebar({
           <button
             type="button"
             onClick={onEmptyBin}
-            title="Permanently delete all items in bin"
-            aria-label="Permanently delete all items in bin"
+            title={PORTAL_MESSAGES.notes.bin.emptyAllLabel}
+            aria-label={PORTAL_MESSAGES.notes.bin.emptyAllLabel}
             className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-500/90 text-white shadow-lg shadow-black/35 transition hover:bg-red-500 active:scale-95 cursor-pointer"
           >
             <Trash2 className="h-5 w-5" strokeWidth={2} />
@@ -958,7 +958,9 @@ export function ListSidebar({
                     <Lock className="h-3.5 w-3.5 text-subtle" />
                   )}
                   <span>
-                    {contextMenu.item.isLocked ? "Remove lock" : "Lock note"}
+                    {contextMenu.item.isLocked
+                      ? PORTAL_MESSAGES.noteLock.removeLock
+                      : PORTAL_MESSAGES.noteLock.lockNote}
                   </span>
                 </button>
               )}
@@ -975,7 +977,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-300 hover:bg-red-500/20 hover:text-red-200 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Move to bin</span>
+                <span>{PORTAL_MESSAGES.notes.bin.moveToBin}</span>
               </button>
 
               <button
@@ -988,7 +990,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete permanently</span>
+                <span>{PORTAL_MESSAGES.notes.bin.deletePermanently}</span>
               </button>
             </>
           )}
@@ -1005,7 +1007,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-accent" />
-                <span>Restore</span>
+                <span>{PORTAL_MESSAGES.notes.bin.restore}</span>
               </button>
 
               <div className="my-1 border-t border-white/10" />
@@ -1020,7 +1022,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete permanently</span>
+                <span>{PORTAL_MESSAGES.notes.bin.deletePermanently}</span>
               </button>
             </>
           )}
@@ -1101,7 +1103,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-300 hover:bg-red-500/20 hover:text-red-200 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Move to bin</span>
+                <span>{PORTAL_MESSAGES.notes.bin.moveToBin}</span>
               </button>
 
               <button
@@ -1114,7 +1116,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete permanently</span>
+                <span>{PORTAL_MESSAGES.notes.bin.deletePermanently}</span>
               </button>
             </>
           )}
@@ -1131,7 +1133,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/10 hover:text-white cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-accent" />
-                <span>Restore</span>
+                <span>{PORTAL_MESSAGES.notes.bin.restore}</span>
               </button>
 
               <div className="my-1 border-t border-white/10" />
@@ -1146,7 +1148,7 @@ export function ListSidebar({
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-red-400 hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete permanently</span>
+                <span>{PORTAL_MESSAGES.notes.bin.deletePermanently}</span>
               </button>
             </>
           )}

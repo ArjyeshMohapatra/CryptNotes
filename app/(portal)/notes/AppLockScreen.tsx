@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { Eye, EyeOff, Loader2, Lock, LogOut } from "lucide-react";
 import { deriveAuthHash } from "@/libs/crypto-client";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 
 type AppLockScreenProps = {
   username: string;
@@ -41,7 +42,7 @@ export function AppLockScreen({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data.error || "Incorrect account password.");
+          setError(data.error || PORTAL_MESSAGES.appLock.incorrectAccountPassword);
           return;
         }
         onResetDisabled();
@@ -55,12 +56,12 @@ export function AppLockScreen({
       });
       const data = await res.json();
       if (!res.ok || !data.valid) {
-        setError(data.error || "Incorrect app lock password.");
+        setError(data.error || PORTAL_MESSAGES.appLock.incorrectAppLockPassword);
         return;
       }
       onUnlocked();
     } catch {
-      setError("Could not verify password. Please try again.");
+      setError(PORTAL_MESSAGES.appLock.verifyFailed);
     } finally {
       setLoading(false);
     }
@@ -73,11 +74,13 @@ export function AppLockScreen({
           <div className="flex h-11 w-11 items-center justify-center rounded-full border border-accent/40 bg-surface-deep text-accent">
             <Lock className="h-5 w-5" />
           </div>
-          <h1 className="text-lg font-semibold text-white">CryptNotes Locked</h1>
+          <h1 className="text-lg font-semibold text-white">
+            {PORTAL_MESSAGES.appLock.title}
+          </h1>
           <p className="text-xs text-muted">
             {useAccountPassword
-              ? `Enter the account password for ${username} to disable app lock.`
-              : `Welcome back, ${username}. Enter your app lock password to unlock.`}
+              ? PORTAL_MESSAGES.appLock.resetMessage(username)
+              : PORTAL_MESSAGES.appLock.welcomeMessage(username)}
           </p>
         </div>
 
@@ -88,7 +91,9 @@ export function AppLockScreen({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={
-                useAccountPassword ? "Account password" : "App lock password"
+                useAccountPassword
+                  ? PORTAL_MESSAGES.appLock.accountPasswordPlaceholder
+                  : PORTAL_MESSAGES.appLock.appLockPlaceholder
               }
               autoFocus
               required
@@ -97,7 +102,11 @@ export function AppLockScreen({
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={
+                showPassword
+                  ? PORTAL_MESSAGES.common.hidePassword
+                  : PORTAL_MESSAGES.common.showPassword
+              }
               className="absolute right-3 top-1/2 -translate-y-1/2 text-faint hover:text-white cursor-pointer"
             >
               {showPassword ? (
@@ -116,7 +125,9 @@ export function AppLockScreen({
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            {useAccountPassword ? "Disable app lock & unlock" : "Unlock"}
+            {useAccountPassword
+              ? PORTAL_MESSAGES.appLock.disableAndUnlockButton
+              : PORTAL_MESSAGES.appLock.unlockButton}
           </button>
         </form>
 
@@ -131,8 +142,8 @@ export function AppLockScreen({
             className="text-accent hover:underline cursor-pointer"
           >
             {useAccountPassword
-              ? "Use app lock password"
-              : "Forgot app lock password?"}
+              ? PORTAL_MESSAGES.appLock.useAppLockPassword
+              : PORTAL_MESSAGES.appLock.forgotPassword}
           </button>
 
           <button
@@ -141,7 +152,7 @@ export function AppLockScreen({
             className="inline-flex items-center gap-1 text-subtle hover:text-white cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Logout
+            {PORTAL_MESSAGES.notes.nav.logout}
           </button>
         </div>
       </div>

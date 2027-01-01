@@ -1475,7 +1475,7 @@ export default function NotesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not lock note.");
+        setError(data.error || PORTAL_MESSAGES.noteLock.lockFailed);
         return;
       }
       setNotes((prev) =>
@@ -1488,7 +1488,7 @@ export default function NotesPage() {
       });
       broadcastLockEvent({ type: "NOTE_LOCKED", noteId: note.id });
     } catch {
-      setError("Could not lock note.");
+      setError(PORTAL_MESSAGES.noteLock.lockFailed);
     }
   }
 
@@ -1512,12 +1512,12 @@ export default function NotesPage() {
 
     try {
       if (noteLockModal.kind === "set-per-note") {
-        if (noteLockPwd1.length < 4) {
-          setNoteLockError("Password must be at least 4 characters.");
+        if (noteLockPwd1.length < 6) {
+          setNoteLockError(PORTAL_MESSAGES.noteLock.minPasswordError);
           return;
         }
         if (noteLockPwd1 !== noteLockPwd2) {
-          setNoteLockError("Passwords do not match.");
+          setNoteLockError(PORTAL_MESSAGES.noteLock.passwordMismatch);
           return;
         }
         const res = await fetch(`/api/notes/${noteLockModal.note.id}`, {
@@ -1527,7 +1527,7 @@ export default function NotesPage() {
         });
         const data = await res.json();
         if (!res.ok) {
-          setNoteLockError(data.error || "Could not lock note.");
+          setNoteLockError(data.error || PORTAL_MESSAGES.noteLock.lockFailed);
           return;
         }
         setNotes((prev) =>
@@ -1547,7 +1547,7 @@ export default function NotesPage() {
         setNoteLockModal(null);
       } else {
         if (!noteLockPwd1) {
-          setNoteLockError("Please enter the note lock password.");
+          setNoteLockError(PORTAL_MESSAGES.noteLock.enterPasswordRequired);
           return;
         }
         const verifyRes = await fetch("/api/preferences/verify-lock", {
@@ -1561,7 +1561,9 @@ export default function NotesPage() {
         });
         const verifyData = await verifyRes.json();
         if (!verifyRes.ok || !verifyData.valid) {
-          setNoteLockError(verifyData.error || "Incorrect note lock password.");
+          setNoteLockError(
+            verifyData.error || PORTAL_MESSAGES.noteLock.incorrectPassword
+          );
           return;
         }
 
@@ -1578,7 +1580,7 @@ export default function NotesPage() {
             body: JSON.stringify({ isLocked: false }),
           });
           if (!patchRes.ok) {
-            setNoteLockError("Could not remove note lock.");
+            setNoteLockError(PORTAL_MESSAGES.noteLock.removeLockFailed);
             return;
           }
           setNotes((prev) =>
@@ -1599,7 +1601,7 @@ export default function NotesPage() {
         setNoteLockModal(null);
       }
     } catch {
-      setNoteLockError("Something went wrong. Please try again.");
+      setNoteLockError(PORTAL_MESSAGES.noteLock.genericError);
     } finally {
       setNoteLockLoading(false);
     }
@@ -1757,24 +1759,30 @@ export default function NotesPage() {
         open={pendingDelete !== null}
         title={
           pendingDelete?.kind === "empty-bin"
-            ? "Empty bin permanently?"
+            ? PORTAL_MESSAGES.notes.confirmDelete.emptyBinTitle
             : pendingDelete?.kind === "notebook-trash"
-              ? "Move notebook to bin?"
+              ? PORTAL_MESSAGES.notes.confirmDelete.notebookTrashTitle
               : pendingDelete?.kind === "notebook-permanent"
-                ? "Delete notebook permanently?"
+                ? PORTAL_MESSAGES.notes.confirmDelete.notebookPermanentTitle
                 : pendingDelete?.kind === "note-permanent"
-                  ? "Delete note permanently?"
+                  ? PORTAL_MESSAGES.notes.confirmDelete.notePermanentTitle
                   : PORTAL_MESSAGES.notes.confirmDelete.noteTitle
         }
         message={
           pendingDelete?.kind === "empty-bin"
-            ? "Permanently delete all notes and notebooks in the bin? This action cannot be undone."
+            ? PORTAL_MESSAGES.notes.confirmDelete.emptyBinMessage
             : pendingDelete?.kind === "notebook-trash"
-              ? `Move "${pendingDelete.item.name}" to the bin? You can restore it later.`
+              ? PORTAL_MESSAGES.notes.confirmDelete.notebookTrashMessage(
+                  pendingDelete.item.name
+                )
               : pendingDelete?.kind === "notebook-permanent"
-                ? `Permanently delete "${pendingDelete.item.name}"? This action cannot be undone.`
+                ? PORTAL_MESSAGES.notes.confirmDelete.notebookPermanentMessage(
+                    pendingDelete.item.name
+                  )
                 : pendingDelete?.kind === "note-permanent"
-                  ? `Permanently delete "${pendingDelete.item.title}"? This action cannot be undone.`
+                  ? PORTAL_MESSAGES.notes.confirmDelete.notePermanentMessage(
+                      pendingDelete.item.title
+                    )
                   : pendingDelete
                     ? PORTAL_MESSAGES.notes.confirmDelete.noteMessage(
                         pendingDelete.item.title
@@ -1785,9 +1793,9 @@ export default function NotesPage() {
           pendingDelete?.kind === "empty-bin" ||
           pendingDelete?.kind === "note-permanent" ||
           pendingDelete?.kind === "notebook-permanent"
-            ? "Delete permanently"
+            ? PORTAL_MESSAGES.notes.confirmDelete.deletePermanentlyLabel
             : pendingDelete?.kind === "notebook-trash"
-              ? "Move to bin"
+              ? PORTAL_MESSAGES.notes.confirmDelete.moveToBinLabel
               : PORTAL_MESSAGES.notes.confirmDelete.confirmLabel
         }
         cancelLabel={PORTAL_MESSAGES.notes.confirmDelete.cancelLabel}
@@ -1809,8 +1817,8 @@ export default function NotesPage() {
             />
             <span>
               {pendingDelete.kind === "notebook-trash"
-                ? "Also move all notes inside this notebook to the bin"
-                : "Also permanently delete all notes inside this notebook"}
+                ? PORTAL_MESSAGES.notes.confirmDelete.notebookTrashCheckbox
+                : PORTAL_MESSAGES.notes.confirmDelete.notebookPermanentCheckbox}
             </span>
           </label>
         )}
@@ -1820,28 +1828,32 @@ export default function NotesPage() {
         open={noteLockModal !== null}
         title={
           noteLockModal?.kind === "set-per-note"
-            ? "Lock this note"
+            ? PORTAL_MESSAGES.noteLock.setPerNoteTitle
             : noteLockModal?.kind === "unlock"
-              ? "Unlock note"
-              : "Remove note lock"
+              ? PORTAL_MESSAGES.noteLock.unlockNote
+              : PORTAL_MESSAGES.noteLock.removeLockTitle
         }
         message={
           noteLockModal?.kind === "set-per-note"
-            ? `Enter and confirm a password to lock "${noteLockModal.note.title}".`
+            ? PORTAL_MESSAGES.noteLock.setPerNoteMessage(
+                noteLockModal.note.title
+              )
             : noteLockModal?.kind === "unlock"
-              ? `Enter the password to view "${noteLockModal.note.title}".`
+              ? PORTAL_MESSAGES.noteLock.unlockMessage(noteLockModal.note.title)
               : noteLockModal
-                ? `Enter the password to permanently unlock "${noteLockModal.note.title}".`
+                ? PORTAL_MESSAGES.noteLock.removeLockMessage(
+                    noteLockModal.note.title
+                  )
                 : ""
         }
         confirmLabel={
           noteLockModal?.kind === "set-per-note"
-            ? "Lock note"
+            ? PORTAL_MESSAGES.noteLock.lockNote
             : noteLockModal?.kind === "unlock"
-              ? "Unlock"
-              : "Remove lock"
+              ? PORTAL_MESSAGES.appLock.unlockButton
+              : PORTAL_MESSAGES.noteLock.removeLock
         }
-        cancelLabel="Cancel"
+        cancelLabel={PORTAL_MESSAGES.common.cancel}
         variant="default"
         loading={noteLockLoading}
         onConfirm={handleConfirmNoteLockModal}
@@ -1854,7 +1866,7 @@ export default function NotesPage() {
             type="password"
             value={noteLockPwd1}
             onChange={(e) => setNoteLockPwd1(e.target.value)}
-            placeholder="Enter password"
+            placeholder={PORTAL_MESSAGES.noteLock.enterPasswordPlaceholder}
             autoFocus
             className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
           />
@@ -1863,7 +1875,7 @@ export default function NotesPage() {
               type="password"
               value={noteLockPwd2}
               onChange={(e) => setNoteLockPwd2(e.target.value)}
-              placeholder="Confirm password"
+              placeholder={PORTAL_MESSAGES.noteLock.confirmPasswordPlaceholder}
               className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
             />
           )}

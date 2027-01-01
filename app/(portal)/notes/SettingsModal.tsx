@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { deriveAuthHash, rewrapMasterKey, type KdfParameters } from "@/libs/crypto-client";
+import { PORTAL_MESSAGES } from "@/libs/messages/portal";
 import type { UserPreferencesDto } from "./models";
 
 type SettingsTab = "profile" | "authentication" | "privacy";
@@ -91,15 +92,18 @@ export function SettingsModal({
     e.preventDefault();
     setFeedback(null);
 
-    if (newPassword.length < 8) {
+    if (newPassword.length < 6) {
       setFeedback({
         kind: "error",
-        text: "New password must be at least 8 characters.",
+        text: PORTAL_MESSAGES.settings.authentication.minLengthError,
       });
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      setFeedback({ kind: "error", text: "New passwords do not match." });
+      setFeedback({
+        kind: "error",
+        text: PORTAL_MESSAGES.settings.authentication.mismatchError,
+      });
       return;
     }
 
@@ -112,7 +116,7 @@ export function SettingsModal({
       if (!keysRes.ok || !keysData.encryption) {
         setFeedback({
           kind: "error",
-          text: keysData.error || "Could not load encryption keys.",
+          text: keysData.error || PORTAL_MESSAGES.settings.authentication.loadKeysError,
         });
         return;
       }
@@ -141,7 +145,7 @@ export function SettingsModal({
       if (!res.ok) {
         setFeedback({
           kind: "error",
-          text: data.error || "Failed to update password.",
+          text: data.error || PORTAL_MESSAGES.settings.authentication.updateError,
         });
         return;
       }
@@ -151,12 +155,12 @@ export function SettingsModal({
       setConfirmNewPassword("");
       setFeedback({
         kind: "success",
-        text: "Password updated and encryption key re-wrapped.",
+        text: PORTAL_MESSAGES.settings.authentication.success,
       });
     } catch {
       setFeedback({
         kind: "error",
-        text: "Current password is incorrect or update failed.",
+        text: PORTAL_MESSAGES.settings.authentication.incorrectOrFailed,
       });
     } finally {
       setChangingPassword(false);
@@ -171,7 +175,9 @@ export function SettingsModal({
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || "Failed to save preferences.");
+      throw new Error(
+        data.error || PORTAL_MESSAGES.settings.privacy.savePreferencesError
+      );
     }
     onPreferencesChange(data.preferences);
   }
@@ -182,23 +188,26 @@ export function SettingsModal({
 
     try {
       if (modalKind === "enable-app-lock") {
-        if (modalPwd1.length < 4) {
-          setModalError("Password must be at least 4 characters.");
+        if (modalPwd1.length < 6) {
+          setModalError(PORTAL_MESSAGES.noteLock.minPasswordError);
           return;
         }
         if (modalPwd1 !== modalPwd2) {
-          setModalError("Passwords do not match.");
+          setModalError(PORTAL_MESSAGES.noteLock.passwordMismatch);
           return;
         }
         await patchPreferences({
           appLockEnabled: true,
           appLockPassword: modalPwd1,
         });
-        setFeedback({ kind: "success", text: "App lock enabled." });
+        setFeedback({
+          kind: "success",
+          text: PORTAL_MESSAGES.settings.privacy.appLockEnabled,
+        });
         setModalKind(null);
       } else if (modalKind === "disable-app-lock") {
         if (!modalPwd1) {
-          setModalError("Please enter your password.");
+          setModalError(PORTAL_MESSAGES.settings.modals.enterPasswordRequired);
           return;
         }
         if (useAccountPwdReset) {
@@ -210,7 +219,9 @@ export function SettingsModal({
           });
           const data = await res.json();
           if (!res.ok) {
-            setModalError(data.error || "Incorrect account password.");
+            setModalError(
+              data.error || PORTAL_MESSAGES.appLock.incorrectAccountPassword
+            );
             return;
           }
           onPreferencesChange({
@@ -224,15 +235,18 @@ export function SettingsModal({
             currentAppLockPassword: modalPwd1,
           });
         }
-        setFeedback({ kind: "success", text: "App lock disabled." });
+        setFeedback({
+          kind: "success",
+          text: PORTAL_MESSAGES.settings.privacy.appLockDisabled,
+        });
         setModalKind(null);
       } else if (modalKind === "set-shared-note-lock") {
-        if (modalPwd1.length < 4) {
-          setModalError("Password must be at least 4 characters.");
+        if (modalPwd1.length < 6) {
+          setModalError(PORTAL_MESSAGES.noteLock.minPasswordError);
           return;
         }
         if (modalPwd1 !== modalPwd2) {
-          setModalError("Passwords do not match.");
+          setModalError(PORTAL_MESSAGES.noteLock.passwordMismatch);
           return;
         }
         await patchPreferences({
@@ -242,7 +256,7 @@ export function SettingsModal({
         });
         setFeedback({
           kind: "success",
-          text: "Shared note lock password saved.",
+          text: PORTAL_MESSAGES.settings.privacy.sharedPasswordSaved,
         });
         setModalKind(null);
       } else if (modalKind === "logout-all") {
@@ -250,7 +264,9 @@ export function SettingsModal({
         setModalKind(null);
       } else if (modalKind === "delete-account") {
         if (!modalPwd1) {
-          setModalError("Enter your account password to confirm deletion.");
+          setModalError(
+            PORTAL_MESSAGES.settings.modals.deleteAccountPasswordRequired
+          );
           return;
         }
         const authHash = await deriveAuthHash(modalPwd1, user.email);
@@ -261,7 +277,9 @@ export function SettingsModal({
         });
         const data = await res.json();
         if (!res.ok) {
-          setModalError(data.error || "Could not delete account.");
+          setModalError(
+            data.error || PORTAL_MESSAGES.settings.modals.deleteAccountError
+          );
           return;
         }
         setModalKind(null);
@@ -269,7 +287,9 @@ export function SettingsModal({
       }
     } catch (err) {
       setModalError(
-        err instanceof Error ? err.message : "Something went wrong."
+        err instanceof Error
+          ? err.message
+          : PORTAL_MESSAGES.settings.modals.genericError
       );
     } finally {
       setModalLoading(false);
@@ -281,11 +301,17 @@ export function SettingsModal({
     if (preferences.noteLockEnabled) {
       try {
         await patchPreferences({ noteLockEnabled: false });
-        setFeedback({ kind: "success", text: "Note lock disabled." });
+        setFeedback({
+          kind: "success",
+          text: PORTAL_MESSAGES.settings.privacy.noteLockDisabled,
+        });
       } catch (err) {
         setFeedback({
           kind: "error",
-          text: err instanceof Error ? err.message : "Failed to update setting.",
+          text:
+            err instanceof Error
+              ? err.message
+              : PORTAL_MESSAGES.settings.privacy.updateSettingError,
         });
       }
       return;
@@ -301,11 +327,17 @@ export function SettingsModal({
 
     try {
       await patchPreferences({ noteLockEnabled: true });
-      setFeedback({ kind: "success", text: "Note lock enabled." });
+      setFeedback({
+        kind: "success",
+        text: PORTAL_MESSAGES.settings.privacy.noteLockEnabled,
+      });
     } catch (err) {
       setFeedback({
         kind: "error",
-        text: err instanceof Error ? err.message : "Failed to update setting.",
+        text:
+          err instanceof Error
+            ? err.message
+            : PORTAL_MESSAGES.settings.privacy.updateSettingError,
       });
     }
   }
@@ -322,21 +354,28 @@ export function SettingsModal({
         kind: "success",
         text:
           mode === "shared"
-            ? "Locked notes will share one password."
-            : "Each locked note will use its own password.",
+            ? PORTAL_MESSAGES.settings.privacy.sharedModeUpdated
+            : PORTAL_MESSAGES.settings.privacy.perNoteModeUpdated,
       });
     } catch (err) {
       setFeedback({
         kind: "error",
-        text: err instanceof Error ? err.message : "Failed to update mode.",
+        text:
+          err instanceof Error
+            ? err.message
+            : PORTAL_MESSAGES.settings.privacy.updateModeError,
       });
     }
   }
 
   const tabs: { id: SettingsTab; label: string; icon: typeof User }[] = [
-    { id: "profile", label: "Profile", icon: User },
-    { id: "authentication", label: "Authentication", icon: KeyRound },
-    { id: "privacy", label: "Privacy", icon: Shield },
+    { id: "profile", label: PORTAL_MESSAGES.settings.tabs.profile, icon: User },
+    {
+      id: "authentication",
+      label: PORTAL_MESSAGES.settings.tabs.authentication,
+      icon: KeyRound,
+    },
+    { id: "privacy", label: PORTAL_MESSAGES.settings.tabs.privacy, icon: Shield },
   ];
 
   return (
@@ -363,7 +402,9 @@ export function SettingsModal({
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
-              <h2 className="text-base font-semibold text-white">Settings</h2>
+              <h2 className="text-base font-semibold text-white">
+                {PORTAL_MESSAGES.settings.title}
+              </h2>
             </div>
 
             <button
@@ -436,11 +477,10 @@ export function SettingsModal({
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 text-sm font-medium text-white">
                       <Mail className="h-4 w-4 text-accent" />
-                      <span>Email address</span>
+                      <span>{PORTAL_MESSAGES.settings.profile.emailTitle}</span>
                     </div>
                     <p className="text-xs text-muted">
-                      Email changes will be available once verification codes are
-                      enabled.
+                      {PORTAL_MESSAGES.settings.profile.emailComingSoonDescription}
                     </p>
                   </div>
                   <button
@@ -448,22 +488,22 @@ export function SettingsModal({
                     disabled
                     className="shrink-0 rounded-lg border border-white/10 bg-rail px-3 py-1.5 text-xs font-medium text-dim cursor-not-allowed"
                   >
-                    Coming soon
+                    {PORTAL_MESSAGES.settings.profile.comingSoon}
                   </button>
                 </div>
 
                 {/* Sessions */}
                 <div className="space-y-3 rounded-xl border border-white/10 bg-surface-elevated p-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-                    Sessions
+                    {PORTAL_MESSAGES.settings.profile.sessionsTitle}
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="text-sm font-medium text-white">
-                        Sign out of this device
+                        {PORTAL_MESSAGES.settings.profile.signOutDeviceTitle}
                       </p>
                       <p className="text-xs text-muted">
-                        Clears the unlocked encryption key stored in this browser.
+                        {PORTAL_MESSAGES.settings.profile.signOutDeviceDescription}
                       </p>
                     </div>
                     <button
@@ -472,17 +512,17 @@ export function SettingsModal({
                       className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-rail px-3 py-1.5 text-xs font-medium text-text-soft hover:bg-white/10 hover:text-white cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      Logout
+                      {PORTAL_MESSAGES.notes.nav.logout}
                     </button>
                   </div>
 
                   <div className="border-t border-white/10 pt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="text-sm font-medium text-white">
-                        Sign out everywhere
+                        {PORTAL_MESSAGES.settings.profile.signOutAllTitle}
                       </p>
                       <p className="text-xs text-muted">
-                        Revokes every active session, including this browser.
+                        {PORTAL_MESSAGES.settings.profile.signOutAllDescription}
                       </p>
                     </div>
                     <button
@@ -490,7 +530,7 @@ export function SettingsModal({
                       onClick={() => openModal("logout-all")}
                       className="shrink-0 rounded-lg border border-red-400/30 bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25 cursor-pointer"
                     >
-                      Logout all devices
+                      {PORTAL_MESSAGES.settings.profile.logoutAllButton}
                     </button>
                   </div>
                 </div>
@@ -500,11 +540,10 @@ export function SettingsModal({
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 text-sm font-medium text-red-200">
                       <Trash2 className="h-4 w-4" />
-                      <span>Delete account</span>
+                      <span>{PORTAL_MESSAGES.settings.profile.deleteAccountTitle}</span>
                     </div>
                     <p className="text-xs text-muted">
-                      Permanently erases your profile, encryption keys, notebooks,
-                      and notes.
+                      {PORTAL_MESSAGES.settings.profile.deleteAccountDescription}
                     </p>
                   </div>
                   <button
@@ -512,7 +551,7 @@ export function SettingsModal({
                     onClick={() => openModal("delete-account")}
                     className="shrink-0 rounded-lg bg-red-500/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500 cursor-pointer"
                   >
-                    Delete account
+                    {PORTAL_MESSAGES.settings.profile.deleteAccountButton}
                   </button>
                 </div>
               </div>
@@ -525,16 +564,17 @@ export function SettingsModal({
               >
                 <div className="space-y-0.5">
                   <h3 className="text-sm font-medium text-white">
-                    Change password
+                    {PORTAL_MESSAGES.settings.authentication.title}
                   </h3>
                   <p className="text-xs text-muted">
-                    Your encryption key is securely re-wrapped locally so your
-                    existing notes remain accessible.
+                    {PORTAL_MESSAGES.settings.authentication.description}
                   </p>
                 </div>
 
                 <label className="block space-y-1">
-                  <span className="text-xs text-subtle">Current password</span>
+                  <span className="text-xs text-subtle">
+                    {PORTAL_MESSAGES.settings.authentication.currentPasswordLabel}
+                  </span>
                   <div className="relative">
                     <input
                       type={showCurrentPwd ? "text" : "password"}
@@ -558,14 +598,16 @@ export function SettingsModal({
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-xs text-subtle">New password</span>
+                  <span className="text-xs text-subtle">
+                    {PORTAL_MESSAGES.settings.authentication.newPasswordLabel}
+                  </span>
                   <div className="relative">
                     <input
                       type={showNewPwd ? "text" : "password"}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
-                      minLength={8}
+                      minLength={6}
                       className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 pr-9 text-xs text-white outline-none focus:border-accent"
                     />
                     <button
@@ -583,13 +625,15 @@ export function SettingsModal({
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-xs text-subtle">Confirm new password</span>
+                  <span className="text-xs text-subtle">
+                    {PORTAL_MESSAGES.settings.authentication.confirmNewPasswordLabel}
+                  </span>
                   <input
                     type="password"
                     value={confirmNewPassword}
                     onChange={(e) => setConfirmNewPassword(e.target.value)}
                     required
-                    minLength={8}
+                    minLength={6}
                     className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white outline-none focus:border-accent"
                   />
                 </label>
@@ -600,7 +644,9 @@ export function SettingsModal({
                     disabled={changingPassword}
                     className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
                   >
-                    {changingPassword ? "Updating..." : "Update password"}
+                    {changingPassword
+                      ? PORTAL_MESSAGES.settings.authentication.updatingButton
+                      : PORTAL_MESSAGES.settings.authentication.updateButton}
                   </button>
                 </div>
               </form>
@@ -614,11 +660,10 @@ export function SettingsModal({
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 text-sm font-medium text-white">
                         <Lock className="h-4 w-4 text-accent" />
-                        <span>App lock</span>
+                        <span>{PORTAL_MESSAGES.settings.privacy.appLockTitle}</span>
                       </div>
                       <p className="text-xs text-muted">
-                        Prompts for your app lock password whenever you switch
-                        tabs, minimize, or reopen the app.
+                        {PORTAL_MESSAGES.settings.privacy.appLockDescription}
                       </p>
                     </div>
 
@@ -654,10 +699,10 @@ export function SettingsModal({
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 text-sm font-medium text-white">
                         <Shield className="h-4 w-4 text-accent" />
-                        <span>Note lock</span>
+                        <span>{PORTAL_MESSAGES.settings.privacy.noteLockTitle}</span>
                       </div>
                       <p className="text-xs text-muted">
-                        Protect individual notes behind an extra password prompt.
+                        {PORTAL_MESSAGES.settings.privacy.noteLockDescription}
                       </p>
                     </div>
 
@@ -683,7 +728,7 @@ export function SettingsModal({
                   {preferences.noteLockEnabled && (
                     <div className="space-y-2.5 border-t border-white/10 pt-3">
                       <p className="text-[11px] font-medium text-subtle">
-                        Password mode
+                        {PORTAL_MESSAGES.settings.privacy.passwordModeLabel}
                       </p>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <button
@@ -695,9 +740,11 @@ export function SettingsModal({
                               : "border-white/10 bg-rail text-text-soft hover:border-white/20"
                           }`}
                         >
-                          <p className="font-medium">Same password</p>
+                          <p className="font-medium">
+                            {PORTAL_MESSAGES.settings.privacy.sharedModeTitle}
+                          </p>
                           <p className="mt-0.5 text-[11px] text-muted">
-                            One password unlocks every locked note.
+                            {PORTAL_MESSAGES.settings.privacy.sharedModeDescription}
                           </p>
                         </button>
 
@@ -710,9 +757,11 @@ export function SettingsModal({
                               : "border-white/10 bg-rail text-text-soft hover:border-white/20"
                           }`}
                         >
-                          <p className="font-medium">Per-note password</p>
+                          <p className="font-medium">
+                            {PORTAL_MESSAGES.settings.privacy.perNoteModeTitle}
+                          </p>
                           <p className="mt-0.5 text-[11px] text-muted">
-                            Set a separate password for each note.
+                            {PORTAL_MESSAGES.settings.privacy.perNoteModeDescription}
                           </p>
                         </button>
                       </div>
@@ -724,8 +773,8 @@ export function SettingsModal({
                           className="rounded-md border border-white/10 bg-rail px-3 py-1.5 text-xs text-text-soft hover:bg-white/10 hover:text-white cursor-pointer"
                         >
                           {preferences.hasSharedNoteLockPassword
-                            ? "Change shared note password"
-                            : "Set shared note password"}
+                            ? PORTAL_MESSAGES.settings.privacy.changeSharedPassword
+                            : PORTAL_MESSAGES.settings.privacy.setSharedPassword}
                         </button>
                       )}
                     </div>
@@ -742,36 +791,36 @@ export function SettingsModal({
         open={modalKind !== null}
         title={
           modalKind === "enable-app-lock"
-            ? "Set app lock password"
+            ? PORTAL_MESSAGES.settings.modals.enableAppLockTitle
             : modalKind === "disable-app-lock"
-              ? "Disable app lock"
+              ? PORTAL_MESSAGES.settings.modals.disableAppLockTitle
               : modalKind === "set-shared-note-lock"
-                ? "Set shared note lock password"
+                ? PORTAL_MESSAGES.settings.modals.setSharedNoteLockTitle
                 : modalKind === "logout-all"
-                  ? "Sign out of all devices?"
-                  : "Delete account permanently?"
+                  ? PORTAL_MESSAGES.settings.modals.logoutAllTitle
+                  : PORTAL_MESSAGES.settings.modals.deleteAccountTitle
         }
         message={
           modalKind === "enable-app-lock"
-            ? "Enter and confirm a password to lock CryptNotes when you switch away or reopen it."
+            ? PORTAL_MESSAGES.settings.modals.enableAppLockMessage
             : modalKind === "disable-app-lock"
               ? useAccountPwdReset
-                ? "Enter your account login password to disable app lock."
-                : "Enter your current app lock password to disable it."
+                ? PORTAL_MESSAGES.settings.modals.disableAppLockAccountMessage
+                : PORTAL_MESSAGES.settings.modals.disableAppLockMessage
               : modalKind === "set-shared-note-lock"
-                ? "Enter and confirm the password used to lock and unlock notes."
+                ? PORTAL_MESSAGES.settings.modals.setSharedNoteLockMessage
                 : modalKind === "logout-all"
-                  ? "This revokes every active session across all browsers and devices, including this one."
-                  : "Enter your account password to permanently delete your account and all notes. This cannot be undone."
+                  ? PORTAL_MESSAGES.settings.modals.logoutAllMessage
+                  : PORTAL_MESSAGES.settings.modals.deleteAccountMessage
         }
         confirmLabel={
           modalKind === "delete-account"
-            ? "Delete account"
+            ? PORTAL_MESSAGES.settings.modals.deleteAccountConfirm
             : modalKind === "logout-all"
-              ? "Logout everywhere"
-              : "Confirm"
+              ? PORTAL_MESSAGES.settings.modals.logoutAllConfirm
+              : PORTAL_MESSAGES.common.confirm
         }
-        cancelLabel="Cancel"
+        cancelLabel={PORTAL_MESSAGES.common.cancel}
         variant={
           modalKind === "delete-account" || modalKind === "logout-all"
             ? "danger"
@@ -789,10 +838,10 @@ export function SettingsModal({
               onChange={(e) => setModalPwd1(e.target.value)}
               placeholder={
                 modalKind === "delete-account" || useAccountPwdReset
-                  ? "Account password"
+                  ? PORTAL_MESSAGES.settings.modals.accountPasswordPlaceholder
                   : modalKind === "disable-app-lock"
-                    ? "Current app lock password"
-                    : "Enter password"
+                    ? PORTAL_MESSAGES.settings.modals.currentAppLockPlaceholder
+                    : PORTAL_MESSAGES.settings.modals.enterPasswordPlaceholder
               }
               autoFocus
               className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
@@ -803,7 +852,7 @@ export function SettingsModal({
                 type="password"
                 value={modalPwd2}
                 onChange={(e) => setModalPwd2(e.target.value)}
-                placeholder="Confirm password"
+                placeholder={PORTAL_MESSAGES.settings.modals.confirmPasswordPlaceholder}
                 className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
               />
             )}
@@ -818,8 +867,8 @@ export function SettingsModal({
                 className="text-[11px] text-accent hover:underline cursor-pointer"
               >
                 {useAccountPwdReset
-                  ? "Use app lock password instead"
-                  : "Forgot app lock password? Use account password"}
+                  ? PORTAL_MESSAGES.settings.modals.useAppLockInstead
+                  : PORTAL_MESSAGES.settings.modals.forgotUseAccountPassword}
               </button>
             )}
             {modalError && (

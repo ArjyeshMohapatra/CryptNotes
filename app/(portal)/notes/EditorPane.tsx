@@ -581,11 +581,13 @@ export function EditorPane({
                 onClick={() => onToggleLockNote(selectedNote)}
                 title={
                   selectedNote.isLocked
-                    ? "Remove lock permanently"
-                    : "Lock note"
+                    ? PORTAL_MESSAGES.noteLock.removeLockPermanentTitle
+                    : PORTAL_MESSAGES.noteLock.lockNote
                 }
                 aria-label={
-                  selectedNote.isLocked ? "Remove note lock" : "Lock note"
+                  selectedNote.isLocked
+                    ? PORTAL_MESSAGES.noteLock.removeLock
+                    : PORTAL_MESSAGES.noteLock.lockNote
                 }
                 className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                   selectedNote.isLocked
@@ -701,7 +703,7 @@ export function EditorPane({
                   {selectedNote.title}
                 </h2>
                 <p className="text-xs text-muted">
-                  This note is locked. Enter its password to view or edit it.
+                  {PORTAL_MESSAGES.noteLock.lockedDescription}
                 </p>
               </div>
               <button
@@ -709,7 +711,7 @@ export function EditorPane({
                 onClick={onUnlockSelectedNote}
                 className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover cursor-pointer"
               >
-                Unlock note
+                {PORTAL_MESSAGES.noteLock.unlockNote}
               </button>
             </div>
           ) : loadingContent ? (
