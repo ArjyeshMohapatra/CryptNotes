@@ -120,6 +120,10 @@ export default function NotesPage() {
   const [notes, setNotes] = useState<DecryptedNote[]>([]);
   const [trashedNotes, setTrashedNotes] = useState<DecryptedNote[]>([]);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const selectedNoteIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedNoteIdRef.current = selectedNoteId;
+  }, [selectedNoteId]);
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [draftNote, setDraftNote] = useState<DecryptedNote | null>(null);
   const draftNoteRef = useRef<DecryptedNote | null>(null);
@@ -601,6 +605,7 @@ export default function NotesPage() {
     setCanvasTitle(note?.title ?? "");
     activeTextBlockIdRef.current = null;
     setNoteContent(null);
+    setLoadingContent(Boolean(note && note.id !== DRAFT_NOTE_ID));
     setSaveStatus("idle");
     setEditorSessionKey(
       note ? (note.id === DRAFT_NOTE_ID ? `draft-${Date.now()}` : note.id) : "none"
@@ -624,6 +629,9 @@ export default function NotesPage() {
           setCanvasTitle(fallbackNote?.title ?? "");
           activeTextBlockIdRef.current = null;
           setNoteContent(null);
+          setLoadingContent(
+            Boolean(fallbackNote && fallbackNote.id !== DRAFT_NOTE_ID)
+          );
           setSaveStatus("idle");
           setEditorSessionKey(
             fallbackNote
@@ -1021,7 +1029,7 @@ export default function NotesPage() {
         return prev.includes(decrypted.id) ? prev : [...prev, decrypted.id];
       });
 
-      if (selectedNoteId === DRAFT_NOTE_ID) {
+      if (selectedNoteIdRef.current === DRAFT_NOTE_ID) {
         skipNextContentLoadRef.current = true;
         setSelectedNoteId(decrypted.id);
         setCanvasTitle(decrypted.title);
@@ -1029,7 +1037,7 @@ export default function NotesPage() {
 
       return decrypted;
     },
-    [masterKey, selectedNoteId]
+    [masterKey]
   );
 
   async function handleRenameNote( noteId: string, nextTitle: string ): Promise<boolean> {
@@ -1078,7 +1086,7 @@ export default function NotesPage() {
       setNotes((prev) =>
         sortNotes(prev.map((n) => (n.id === noteId ? decrypted : n)))
       );
-      if (selectedNoteId === noteId) {
+      if (selectedNoteIdRef.current === noteId) {
         setCanvasTitle(decrypted.title);
       }
       return true;

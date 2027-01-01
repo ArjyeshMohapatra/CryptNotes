@@ -107,9 +107,13 @@ export function EditorPane({
 }: EditorPaneProps) {
   const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
   const canvasTitleRef = useRef(canvasTitle);
-  const latestContentRef = useRef<string | null>(null);
+  const latestContentRef = useRef<{ noteId: string; content: string } | null>(
+    null
+  );
+  const latestTitleRef = useRef<{ noteId: string; title: string } | null>(null);
   const lastSavedContentRef = useRef<string | null>(null);
   const isDirtyRef = useRef(false);
+  const isTitleDirtyRef = useRef(false);
   const [bodyContentState, setBodyContentState] = useState({
     key: editorKey,
     hasContent: false,
@@ -211,34 +215,81 @@ export function EditorPane({
 
   const flushSave = useCallback(
     (options?: { keepalive?: boolean }) => {
-      const noteId = activeNoteIdRef.current;
-      const content = latestContentRef.current;
-      if (!noteId || !content || !isDirtyRef.current) return;
+      const latestTitle = latestTitleRef.current;
+      const latestContent = latestContentRef.current;
+
+      const shouldSaveTitle = Boolean(
+        isTitleDirtyRef.current && latestTitle && latestTitle.title.trim()
+      );
+      const shouldSaveContent = Boolean(
+        isDirtyRef.current && latestContent && latestContent.content
+      );
+
+      if (!shouldSaveTitle && !shouldSaveContent) return;
+
+      const titleNoteId = latestTitle?.noteId;
+      const titleValue = latestTitle?.title.trim();
+      const contentNoteId = latestContent?.noteId;
+      const contentValue = latestContent?.content;
 
       const currentTitle =
-        canvasTitleRef.current.trim() || PORTAL_MESSAGES.notes.defaults.untitledNote;
+        titleValue ||
+        canvasTitleRef.current.trim() ||
+        PORTAL_MESSAGES.notes.defaults.untitledNote;
+
       if (
-        noteId === DRAFT_NOTE_ID &&
-        isTipTapContentEmpty(content) &&
+        (titleNoteId === DRAFT_NOTE_ID || contentNoteId === DRAFT_NOTE_ID) &&
+        (!contentValue || isTipTapContentEmpty(contentValue)) &&
         currentTitle === PORTAL_MESSAGES.notes.defaults.untitledNote
       ) {
+        isTitleDirtyRef.current = false;
         isDirtyRef.current = false;
         onSaveStatusChange("idle");
         return;
       }
 
-      isDirtyRef.current = false;
-      onSaveContent(noteId, content, options).then((ok) => {
-        if (activeNoteIdRef.current !== noteId) return;
-        if (ok) {
-          lastSavedContentRef.current = content;
-        } else {
-          // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
-          isDirtyRef.current = true;
-        }
-      });
+      const promises: Promise<boolean>[] = [];
+
+      if (shouldSaveTitle && titleNoteId && titleValue) {
+        isTitleDirtyRef.current = false;
+        promises.push(
+          onRenameNote(titleNoteId, titleValue).then((ok) => {
+            if (!ok && activeNoteIdRef.current === titleNoteId) {
+              isTitleDirtyRef.current = true;
+            }
+            return ok;
+          })
+        );
+      }
+
+      if (shouldSaveContent && contentNoteId && contentValue) {
+        isDirtyRef.current = false;
+        promises.push(
+          onSaveContent(contentNoteId, contentValue, options).then((ok) => {
+            if (activeNoteIdRef.current !== contentNoteId) return ok;
+            if (ok) {
+              lastSavedContentRef.current = contentValue;
+            } else {
+              // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
+              isDirtyRef.current = true;
+            }
+            return ok;
+          })
+        );
+      }
+
+      if (shouldSaveTitle && !shouldSaveContent) {
+        onSaveStatusChange("saving");
+        Promise.all(promises).then((results) => {
+          if (results.every(Boolean)) {
+            onSaveStatusChange("saved");
+          } else {
+            onSaveStatusChange("error");
+          }
+        });
+      }
     },
-    [onSaveContent, onSaveStatusChange]
+    [onRenameNote, onSaveContent, onSaveStatusChange]
   );
 
   // When switching between distinct notes or unmounting, flush unsaved changes.
@@ -253,14 +304,21 @@ export function EditorPane({
     );
   }, [editorKey, loadingContent, noteContent]);
 
+  const flushSaveRef = useRef(flushSave);
+  useEffect(() => {
+    flushSaveRef.current = flushSave;
+  }, [flushSave]);
+
   useEffect(() => {
     latestContentRef.current = null;
+    latestTitleRef.current = null;
     isDirtyRef.current = false;
+    isTitleDirtyRef.current = false;
 
     return () => {
-      flushSave({ keepalive: true });
+      flushSaveRef.current({ keepalive: true });
     };
-  }, [editorKey, flushSave]);
+  }, [editorKey]);
 
   // Intercept Ctrl+S / Cmd+S and flush on tab switch, window blur, or close.
   useEffect(() => {
@@ -291,7 +349,7 @@ export function EditorPane({
     }
 
     function handleBeforeUnload(e: BeforeUnloadEvent) {
-      if (isDirtyRef.current) {
+      if (isDirtyRef.current || isTitleDirtyRef.current) {
         flushSave({ keepalive: true });
         e.preventDefault();
       }
@@ -314,7 +372,7 @@ export function EditorPane({
 
   function handleContentChange(jsonString: string) {
     if (!selectedNote) return;
-    latestContentRef.current = jsonString;
+    latestContentRef.current = { noteId: selectedNote.id, content: jsonString };
     const isEmpty = isTipTapContentEmpty(jsonString);
     setBodyContentState({ key: editorKey, hasContent: !isEmpty });
 
@@ -734,12 +792,7 @@ export function EditorPane({
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (
-                        !savingTitle &&
-                        canvasTitle.trim() !== selectedNote.title
-                      ) {
-                        onRenameNote(selectedNote.id, canvasTitle);
-                      }
+                      flushSave();
                     }}
                     className="min-w-0 flex-1"
                   >
@@ -747,15 +800,26 @@ export function EditorPane({
                       type="text"
                       value={canvasTitle}
                       readOnly={selectedNote.isReadonly}
-                      onChange={(e) => onCanvasTitleChange(e.target.value)}
-                      onBlur={() => {
-                        if (
-                          !selectedNote.isReadonly &&
-                          !savingTitle &&
-                          canvasTitle.trim() &&
-                          canvasTitle.trim() !== selectedNote.title
-                        ) {
-                          onRenameNote(selectedNote.id, canvasTitle);
+                      onChange={(e) => {
+                        const nextTitle = e.target.value;
+                        onCanvasTitleChange(nextTitle);
+                        if (!selectedNote.isReadonly) {
+                          latestTitleRef.current = {
+                            noteId: selectedNote.id,
+                            title: nextTitle,
+                          };
+                          const changed =
+                            nextTitle.trim() !== selectedNote.title;
+                          isTitleDirtyRef.current = changed;
+                          if (changed) {
+                            onSaveStatusChange("dirty");
+                          } else if (!isDirtyRef.current) {
+                            onSaveStatusChange(
+                              selectedNote.id === DRAFT_NOTE_ID
+                                ? "idle"
+                                : "saved"
+                            );
+                          }
                         }
                       }}
                       placeholder="Note title"

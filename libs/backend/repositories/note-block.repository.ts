@@ -24,7 +24,22 @@ export const noteBlockRepository = {
     now: Date;
   }): Promise<NoteBlockRow | null> {
     return db.transaction(async (tx) => {
-      let targetBlockId = params.blockId;
+      let targetBlockId: string | undefined;
+
+      if (params.blockId) {
+        const [ownedBlock] = await tx
+          .select({ id: noteBlocks.id })
+          .from(noteBlocks)
+          .where(
+            and(
+              eq(noteBlocks.id, params.blockId),
+              eq(noteBlocks.noteId, params.noteId)
+            )
+          )
+          .limit(1);
+
+        targetBlockId = ownedBlock?.id;
+      }
 
       if (!targetBlockId) {
         const [existing] = await tx
