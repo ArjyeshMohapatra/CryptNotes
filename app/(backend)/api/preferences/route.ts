@@ -6,6 +6,7 @@ import { hashPassword, verifyPassword } from "@/libs/auth";
 import { getSession } from "@/libs/session";
 import { updatePreferencesSchema } from "@/libs/validators/preferences";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
+import { HTTP_STATUS } from "@/libs/backend/utils";
 
 function toSafePreferencesDto(
   row: typeof userPreferences.$inferSelect | undefined
@@ -26,7 +27,7 @@ export async function GET() {
   if (!session) {
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.unauthorized },
-      { status: 401 }
+      { status: HTTP_STATUS.UNAUTHORIZED }
     );
   }
 
@@ -42,7 +43,7 @@ export async function GET() {
     console.error("Get preferences error:", err);
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.internalServerError },
-      { status: 500 }
+      { status: HTTP_STATUS.INTERNAL_SERVER_ERROR }
     );
   }
 }
@@ -52,7 +53,7 @@ export async function PATCH(req: Request) {
   if (!session) {
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.unauthorized },
-      { status: 401 }
+      { status: HTTP_STATUS.UNAUTHORIZED }
     );
   }
 
@@ -65,7 +66,7 @@ export async function PATCH(req: Request) {
           error: BACKEND_MESSAGES.common.validationFailed,
           details: parsed.error.flatten(),
         },
-        { status: 400 }
+        { status: HTTP_STATUS.BAD_REQUEST }
       );
     }
 
@@ -87,7 +88,7 @@ export async function PATCH(req: Request) {
       if (!data.currentAppLockPassword) {
         return NextResponse.json(
           { error: BACKEND_MESSAGES.preferences.currentAppLockPasswordRequired },
-          { status: 400 }
+          { status: HTTP_STATUS.BAD_REQUEST }
         );
       }
       const valid = await verifyPassword(
@@ -97,7 +98,7 @@ export async function PATCH(req: Request) {
       if (!valid) {
         return NextResponse.json(
           { error: BACKEND_MESSAGES.preferences.incorrectAppLockPassword },
-          { status: 401 }
+          { status: HTTP_STATUS.UNAUTHORIZED }
         );
       }
     }
@@ -126,7 +127,7 @@ export async function PATCH(req: Request) {
     if (nextAppLockEnabled && !nextAppLockPasswordHash) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.preferences.appLockPasswordRequired },
-        { status: 400 }
+        { status: HTTP_STATUS.BAD_REQUEST }
       );
     }
 
@@ -137,7 +138,7 @@ export async function PATCH(req: Request) {
     ) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.preferences.sharedNoteLockPasswordRequired },
-        { status: 400 }
+        { status: HTTP_STATUS.BAD_REQUEST }
       );
     }
 
@@ -172,7 +173,7 @@ export async function PATCH(req: Request) {
     console.error("Update preferences error:", err);
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.internalServerError },
-      { status: 500 }
+      { status: HTTP_STATUS.INTERNAL_SERVER_ERROR }
     );
   }
 }

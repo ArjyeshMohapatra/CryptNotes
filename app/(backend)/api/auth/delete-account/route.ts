@@ -6,13 +6,14 @@ import { verifyPassword } from "@/libs/auth";
 import { getSession, SESSION_COOKIE_NAME } from "@/libs/session";
 import { deleteAccountSchema } from "@/libs/validators/preferences";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
+import { HTTP_STATUS } from "@/libs/backend/utils";
 
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) {
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.unauthorized },
-      { status: 401 }
+      { status: HTTP_STATUS.UNAUTHORIZED }
     );
   }
 
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.common.validationFailed },
-        { status: 400 }
+        { status: HTTP_STATUS.BAD_REQUEST }
       );
     }
 
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
     if (!user) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.common.unauthorized },
-        { status: 401 }
+        { status: HTTP_STATUS.UNAUTHORIZED }
       );
     }
 
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     if (!isValid) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.auth.incorrectPassword },
-        { status: 401 }
+        { status: HTTP_STATUS.UNAUTHORIZED }
       );
     }
 
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
     console.error("Delete account error:", err);
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.internalServerError },
-      { status: 500 }
+      { status: HTTP_STATUS.INTERNAL_SERVER_ERROR }
     );
   }
 }

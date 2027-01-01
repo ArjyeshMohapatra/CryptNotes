@@ -4,13 +4,14 @@ import { db } from "@/libs/db";
 import { userSessions } from "@/libs/schema";
 import { getSession, SESSION_COOKIE_NAME } from "@/libs/session";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
+import { HTTP_STATUS } from "@/libs/backend/utils";
 
 export async function POST() {
   const session = await getSession();
   if (!session) {
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.unauthorized },
-      { status: 401 }
+      { status: HTTP_STATUS.UNAUTHORIZED }
     );
   }
 
@@ -26,7 +27,7 @@ export async function POST() {
     console.error("Logout all devices error:", err);
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.internalServerError },
-      { status: 500 }
+      { status: HTTP_STATUS.INTERNAL_SERVER_ERROR }
     );
   }
 }

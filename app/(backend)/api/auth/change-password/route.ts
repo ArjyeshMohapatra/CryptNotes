@@ -6,13 +6,14 @@ import { hashPassword, verifyPassword } from "@/libs/auth";
 import { getSession } from "@/libs/session";
 import { changePasswordSchema } from "@/libs/validators/preferences";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
+import { HTTP_STATUS } from "@/libs/backend/utils";
 
 export async function GET() {
   const session = await getSession();
   if (!session) {
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.unauthorized },
-      { status: 401 }
+      { status: HTTP_STATUS.UNAUTHORIZED }
     );
   }
 
@@ -31,7 +32,7 @@ export async function GET() {
     if (!keyRow) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.auth.encryptionKeysNotFound },
-        { status: 500 }
+        { status: HTTP_STATUS.INTERNAL_SERVER_ERROR }
       );
     }
 
@@ -47,7 +48,7 @@ export async function GET() {
     console.error("Get encryption keys error:", err);
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.internalServerError },
-      { status: 500 }
+      { status: HTTP_STATUS.INTERNAL_SERVER_ERROR }
     );
   }
 }
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
   if (!session) {
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.unauthorized },
-      { status: 401 }
+      { status: HTTP_STATUS.UNAUTHORIZED }
     );
   }
 
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
           error: BACKEND_MESSAGES.common.validationFailed,
           details: parsed.error.flatten(),
         },
-        { status: 400 }
+        { status: HTTP_STATUS.BAD_REQUEST }
       );
     }
 
@@ -83,7 +84,7 @@ export async function POST(req: Request) {
     if (!user) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.common.unauthorized },
-        { status: 401 }
+        { status: HTTP_STATUS.UNAUTHORIZED }
       );
     }
 
@@ -94,7 +95,7 @@ export async function POST(req: Request) {
     if (!isValid) {
       return NextResponse.json(
         { error: BACKEND_MESSAGES.auth.currentPasswordIncorrect },
-        { status: 401 }
+        { status: HTTP_STATUS.UNAUTHORIZED }
       );
     }
 
@@ -124,7 +125,7 @@ export async function POST(req: Request) {
     console.error("Change password error:", err);
     return NextResponse.json(
       { error: BACKEND_MESSAGES.common.internalServerError },
-      { status: 500 }
+      { status: HTTP_STATUS.INTERNAL_SERVER_ERROR }
     );
   }
 }
