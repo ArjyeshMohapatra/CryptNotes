@@ -63,7 +63,13 @@ export default function SignupPage() {
         return;
       }
 
-      await setSession(data.user, masterKey);
+      try {
+        await setSession(data.user, masterKey);
+      } catch (keyErr) {
+        console.error(keyErr);
+        setError(PORTAL_MESSAGES.auth.signup.keyStorageError);
+        return;
+      }
       router.replace("/notes");
     } catch (err) {
       console.error(err);

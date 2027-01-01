@@ -127,6 +127,9 @@ export default function NotesPage() {
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [draftNote, setDraftNote] = useState<DecryptedNote | null>(null);
   const draftNoteRef = useRef<DecryptedNote | null>(null);
+  const persistDraftPromiseRef = useRef<Promise<DecryptedNote | null> | null>(
+    null
+  );
   const [editorSessionKey, setEditorSessionKey] = useState("none");
   const skipNextContentLoadRef = useRef(false);
 
@@ -970,72 +973,88 @@ export default function NotesPage() {
       options?: { keepalive?: boolean }
     ): Promise<DecryptedNote | null> => {
       if (!masterKey) return null;
+      if (persistDraftPromiseRef.current) {
+        return persistDraftPromiseRef.current;
+      }
       const currentDraft = draftNoteRef.current;
       if (!currentDraft) return null;
 
-      const resolvedTitle =
-        titleOverride?.trim() ||
-        canvasTitleRef.current.trim() ||
-        formatDefaultNoteTitle();
+      const task = (async (): Promise<DecryptedNote | null> => {
+        const resolvedTitle =
+          titleOverride?.trim() ||
+          canvasTitleRef.current.trim() ||
+          formatDefaultNoteTitle();
 
-      const encTitle = await encryptText(resolvedTitle, masterKey);
-      const body = JSON.stringify({
-        notebookId: currentDraft.notebookId,
-        titleCiphertext: encTitle.ciphertext,
-        titleNonce: encTitle.nonce,
-      });
-
-      const res = await fetch("/api/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-        keepalive: Boolean(options?.keepalive && body.length < 60000),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || PORTAL_MESSAGES.notes.errors.createNote);
-        return null;
-      }
-
-      let decrypted = await decryptNoteRow(data.note, masterKey);
-
-      if (currentDraft.isPinned || currentDraft.isFavorite) {
-        const patchRes = await fetch(`/api/notes/${decrypted.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            isPinned: currentDraft.isPinned,
-            isFavorite: currentDraft.isFavorite,
-          }),
-          keepalive: Boolean(options?.keepalive),
+        const encTitle = await encryptText(resolvedTitle, masterKey);
+        const body = JSON.stringify({
+          notebookId: currentDraft.notebookId,
+          titleCiphertext: encTitle.ciphertext,
+          titleNonce: encTitle.nonce,
         });
-        if (patchRes.ok) {
-          decrypted = {
-            ...decrypted,
-            isPinned: currentDraft.isPinned,
-            isFavorite: currentDraft.isFavorite,
-          };
+
+        const res = await fetch("/api/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+          keepalive: Boolean(options?.keepalive && body.length < 60000),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || PORTAL_MESSAGES.notes.errors.createNote);
+          return null;
+        }
+
+        let decrypted = await decryptNoteRow(data.note, masterKey);
+
+        if (currentDraft.isPinned || currentDraft.isFavorite) {
+          const patchRes = await fetch(`/api/notes/${decrypted.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              isPinned: currentDraft.isPinned,
+              isFavorite: currentDraft.isFavorite,
+            }),
+            keepalive: Boolean(options?.keepalive),
+          });
+          if (patchRes.ok) {
+            decrypted = {
+              ...decrypted,
+              isPinned: currentDraft.isPinned,
+              isFavorite: currentDraft.isFavorite,
+            };
+          }
+        }
+
+        draftNoteRef.current = null;
+        setDraftNote(null);
+        setNotes((prev) =>
+          sortNotes([decrypted, ...prev.filter((n) => n.id !== decrypted.id)])
+        );
+        setOpenTabIds((prev) => {
+          if (prev.includes(DRAFT_NOTE_ID)) {
+            return prev.map((id) => (id === DRAFT_NOTE_ID ? decrypted.id : id));
+          }
+          return prev.includes(decrypted.id) ? prev : [...prev, decrypted.id];
+        });
+
+        if (selectedNoteIdRef.current === DRAFT_NOTE_ID) {
+          skipNextContentLoadRef.current = true;
+          setSelectedNoteId(decrypted.id);
+          setCanvasTitle(decrypted.title);
+        }
+
+        return decrypted;
+      })();
+
+      persistDraftPromiseRef.current = task;
+      try {
+        return await task;
+      } finally {
+        if (persistDraftPromiseRef.current === task) {
+          persistDraftPromiseRef.current = null;
         }
       }
-
-      draftNoteRef.current = null;
-      setDraftNote(null);
-      setNotes((prev) => sortNotes([decrypted, ...prev]));
-      setOpenTabIds((prev) => {
-        if (prev.includes(DRAFT_NOTE_ID)) {
-          return prev.map((id) => (id === DRAFT_NOTE_ID ? decrypted.id : id));
-        }
-        return prev.includes(decrypted.id) ? prev : [...prev, decrypted.id];
-      });
-
-      if (selectedNoteIdRef.current === DRAFT_NOTE_ID) {
-        skipNextContentLoadRef.current = true;
-        setSelectedNoteId(decrypted.id);
-        setCanvasTitle(decrypted.title);
-      }
-
-      return decrypted;
     },
     [masterKey]
   );
@@ -1142,19 +1161,21 @@ export default function NotesPage() {
             ? (activeTextBlockIdRef.current ?? undefined)
             : undefined;
 
-        // Persist the encrypted draft in IndexedDB before sending so large
-        // notes survive page refreshes/unloads where keepalive is disabled.
+        // Await persisting the encrypted draft in IndexedDB before sending so
+        // large or interrupted saves are safely backed up even if aborted.
         if (user?.id) {
-          saveEncryptedDraft({
-            userId: user.id,
-            noteId: targetNoteId,
-            blockId,
-            contentCiphertext: encrypted.ciphertext,
-            contentNonce: encrypted.nonce,
-            updatedAt: new Date().toISOString(),
-          }).catch(() => {
+          try {
+            await saveEncryptedDraft({
+              userId: user.id,
+              noteId: targetNoteId,
+              blockId,
+              contentCiphertext: encrypted.ciphertext,
+              contentNonce: encrypted.nonce,
+              updatedAt: new Date().toISOString(),
+            });
+          } catch {
             // Non-fatal if IndexedDB is unavailable
-          });
+          }
         }
 
         const body = JSON.stringify({
@@ -1353,24 +1374,67 @@ export default function NotesPage() {
   async function executeEmptyBin() {
     setError(null);
     try {
-      const noteDeletes = trashedNotes.map((n) =>
-        fetch(`/api/notes/${n.id}`, { method: "DELETE" })
-      );
-      await Promise.all(noteDeletes);
-
-      const notebookDeletes = trashedNotebooks.map((nb) =>
-        fetch(`/api/notebooks/${nb.id}?notesAction=delete`, {
-          method: "DELETE",
+      const noteResults = await Promise.all(
+        trashedNotes.map(async (n) => {
+          try {
+            const res = await fetch(`/api/notes/${n.id}`, { method: "DELETE" });
+            return { id: n.id, ok: res.ok };
+          } catch {
+            return { id: n.id, ok: false };
+          }
         })
       );
-      await Promise.all(notebookDeletes);
 
-      const deletedNoteIds = new Set(trashedNotes.map((n) => n.id));
-      setTrashedNotes([]);
-      setTrashedNotebooks([]);
-      setOpenTabIds((prev) => prev.filter((id) => !deletedNoteIds.has(id)));
-      if (selectedNoteId && deletedNoteIds.has(selectedNoteId)) {
-        selectNote(null);
+      const notebookResults = await Promise.all(
+        trashedNotebooks.map(async (nb) => {
+          try {
+            // Unassign any active notes still pointing to this trashed notebook
+            // so emptying the bin never permanently deletes active notes.
+            const res = await fetch(
+              `/api/notebooks/${nb.id}?notesAction=unassign`,
+              { method: "DELETE" }
+            );
+            return { id: nb.id, ok: res.ok };
+          } catch {
+            return { id: nb.id, ok: false };
+          }
+        })
+      );
+
+      const deletedNoteIds = new Set(
+        noteResults.filter((r) => r.ok).map((r) => r.id)
+      );
+      const deletedNotebookIds = new Set(
+        notebookResults.filter((r) => r.ok).map((r) => r.id)
+      );
+      const failedCount =
+        noteResults.filter((r) => !r.ok).length +
+        notebookResults.filter((r) => !r.ok).length;
+
+      setTrashedNotes((prev) => prev.filter((n) => !deletedNoteIds.has(n.id)));
+      setTrashedNotebooks((prev) =>
+        prev.filter((nb) => !deletedNotebookIds.has(nb.id))
+      );
+      if (deletedNotebookIds.size > 0) {
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.notebookId && deletedNotebookIds.has(n.notebookId)
+              ? { ...n, notebookId: null }
+              : n
+          )
+        );
+      }
+      if (deletedNoteIds.size > 0) {
+        setOpenTabIds((prev) => prev.filter((id) => !deletedNoteIds.has(id)));
+        if (selectedNoteId && deletedNoteIds.has(selectedNoteId)) {
+          selectNote(null);
+        }
+      }
+
+      if (failedCount > 0) {
+        setError(
+          `Could not permanently delete ${failedCount} item${failedCount === 1 ? "" : "s"} from bin. Please try again.`
+        );
       }
     } catch {
       setError(PORTAL_MESSAGES.notes.errors.deleteNote);
@@ -1422,12 +1486,25 @@ export default function NotesPage() {
   }
 
   async function handleLogoutAllDevices() {
+    setError(null);
     try {
-      await fetch("/api/auth/logout-all", { method: "POST" });
+      const res = await fetch("/api/auth/logout-all", { method: "POST" });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setError(
+          data?.error ||
+            "Could not log out all devices. Other sessions may still be active."
+        );
+        return;
+      }
+      await handleLogout();
     } catch (err) {
       console.error("Logout all error:", err);
-    } finally {
-      await handleLogout();
+      setError(
+        "Could not log out all devices. Other sessions may still be active."
+      );
     }
   }
 
@@ -1439,6 +1516,21 @@ export default function NotesPage() {
       setNoteLockPwd2("");
       setNoteLockError(null);
       setNoteLockModal({ kind: "remove", note });
+      return;
+    }
+
+    if (!preferences.noteLockEnabled) {
+      setError("Enable Note Lock in Settings → Privacy before locking notes.");
+      return;
+    }
+
+    if (
+      preferences.noteLockMode === "shared" &&
+      !preferences.hasSharedNoteLockPassword
+    ) {
+      setError(
+        "Set a shared note lock password in Settings → Privacy before locking notes."
+      );
       return;
     }
 

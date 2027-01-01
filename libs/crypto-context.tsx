@@ -129,6 +129,48 @@ export function CryptoProvider({ children }: { children: ReactNode; }) {
     };
   }, [restoreSession]);
 
+  // Re-verify session when returning to a tab/window so devices logged out via
+  // "Logout all devices" immediately clear their local key instead of showing
+  // stale "Unauthorized" errors.
+  useEffect(() => {
+    if (!user || !masterKey) return;
+    let active = true;
+    const currentUserId = user.id;
+
+    async function verifyActiveSession() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (res.status === 401 && active) {
+          try {
+            await clearMasterKey(currentUserId);
+          } catch {
+            // Non-fatal
+          }
+          if (!active) return;
+          setUser(null);
+          setMasterKey(null);
+          channelRef.current?.postMessage({ type: "LOGOUT" });
+        }
+      } catch {
+        // Ignore transient offline/network failures
+      }
+    }
+
+    function handleVisibility() {
+      if (!document.hidden) {
+        verifyActiveSession();
+      }
+    }
+
+    window.addEventListener("focus", verifyActiveSession);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", verifyActiveSession);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [user, masterKey]);
+
   // Explicit logout.
   const logout = useCallback(async () => {
     const currentUserId = user?.id;

@@ -250,7 +250,15 @@ export function EditorPane({
 
       const promises: Promise<boolean>[] = [];
 
-      if (shouldSaveTitle && titleNoteId && titleValue) {
+      // For a brand-new draft, never run onRenameNote and onSaveContent in parallel
+      // or both would POST /api/notes and create duplicate notes with the same title.
+      const isDraftBothDirty =
+        shouldSaveTitle &&
+        shouldSaveContent &&
+        titleNoteId === DRAFT_NOTE_ID &&
+        contentNoteId === DRAFT_NOTE_ID;
+
+      if (shouldSaveTitle && titleNoteId && titleValue && !isDraftBothDirty) {
         isTitleDirtyRef.current = false;
         promises.push(
           onRenameNote(titleNoteId, titleValue).then((ok) => {
@@ -263,6 +271,9 @@ export function EditorPane({
       }
 
       if (shouldSaveContent && contentNoteId && contentValue) {
+        if (isDraftBothDirty) {
+          isTitleDirtyRef.current = false;
+        }
         isDirtyRef.current = false;
         promises.push(
           onSaveContent(contentNoteId, contentValue, options).then((ok) => {
@@ -272,6 +283,9 @@ export function EditorPane({
             } else {
               // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
               isDirtyRef.current = true;
+              if (isDraftBothDirty) {
+                isTitleDirtyRef.current = true;
+              }
             }
             return ok;
           })
@@ -633,32 +647,34 @@ export function EditorPane({
                 >
                   <Search className="h-3.5 w-3.5" />
                 </button>
-                <button
-                type="button"
-                disabled={isEmptyUntitledDraft}
-                onClick={() => onToggleLockNote(selectedNote)}
-                title={
-                  selectedNote.isLocked
-                    ? PORTAL_MESSAGES.noteLock.removeLockPermanentTitle
-                    : PORTAL_MESSAGES.noteLock.lockNote
-                }
-                aria-label={
-                  selectedNote.isLocked
-                    ? PORTAL_MESSAGES.noteLock.removeLock
-                    : PORTAL_MESSAGES.noteLock.lockNote
-                }
-                className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                  selectedNote.isLocked
-                    ? "bg-accent/20 text-accent hover:bg-accent/30"
-                    : "text-subtle hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                {selectedNote.isLocked ? (
-                  <Lock className="h-3.5 w-3.5" />
-                ) : (
-                  <LockOpen className="h-3.5 w-3.5" />
+                {(noteLockEnabled || selectedNote.isLocked) && (
+                  <button
+                    type="button"
+                    disabled={isEmptyUntitledDraft}
+                    onClick={() => onToggleLockNote(selectedNote)}
+                    title={
+                      selectedNote.isLocked
+                        ? PORTAL_MESSAGES.noteLock.removeLockPermanentTitle
+                        : PORTAL_MESSAGES.noteLock.lockNote
+                    }
+                    aria-label={
+                      selectedNote.isLocked
+                        ? PORTAL_MESSAGES.noteLock.removeLock
+                        : PORTAL_MESSAGES.noteLock.lockNote
+                    }
+                    className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                      selectedNote.isLocked
+                        ? "bg-accent/20 text-accent hover:bg-accent/30"
+                        : "text-subtle hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    {selectedNote.isLocked ? (
+                      <Lock className="h-3.5 w-3.5" />
+                    ) : (
+                      <LockOpen className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                 )}
-              </button>
               </>
             )}
 

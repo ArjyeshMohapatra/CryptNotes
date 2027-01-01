@@ -36,6 +36,8 @@ export const PORTAL_MESSAGES = {
       switchLink: "Log in",
       failed: "Signup failed",
       genericError: "Something went wrong during signup",
+      keyStorageError:
+        "Account created, but your browser could not save the encryption key. Please allow site storage/IndexedDB and log in.",
     },
     placeholders: {
       username: "yourname",

@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/libs/db";
 import { noteBlocks, notes } from "@/libs/schema";
 import type { NoteBlockRow, NoteBlockType } from "../models/note.model";
@@ -24,6 +24,12 @@ export const noteBlockRepository = {
     now: Date;
   }): Promise<NoteBlockRow | null> {
     return db.transaction(async (tx) => {
+      // Serialize concurrent upserts for the same note so two simultaneous
+      // saves cannot both see "no block" and insert duplicate text blocks.
+      await tx.execute(
+        sql`SELECT id FROM notes WHERE id = ${params.noteId} FOR UPDATE`
+      );
+
       let targetBlockId: string | undefined;
 
       if (params.blockId) {

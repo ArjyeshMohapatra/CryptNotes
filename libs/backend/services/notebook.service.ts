@@ -181,6 +181,17 @@ export const notebookService = {
             );
         }
 
+        // Detach child notebooks so ON DELETE RESTRICT never blocks parent deletion.
+        await tx
+          .update(notebooks)
+          .set({ parentId: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(notebooks.parentId, notebookId),
+              eq(notebooks.userId, userId)
+            )
+          );
+
         const [deleted] = await tx
           .delete(notebooks)
           .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)))
