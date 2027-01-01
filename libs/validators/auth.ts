@@ -3,7 +3,7 @@ import { z } from "zod";
 export const signupSchema = z.object({
   username: z.string().trim().min(3).max(50),
   email: z.email(),
-  password: z.string().min(10),
+  password: z.string().min(6),
   kdfSalt: z.base64(),
   kdfParameters: z.object({
     memorySize: z.number().int().positive(),

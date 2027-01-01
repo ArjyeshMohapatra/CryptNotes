@@ -57,6 +57,8 @@ export const createNoteSchema = z.object({
   isPinned: z.boolean().optional(),
   isArchived: z.boolean().optional(),
   isReadonly: z.boolean().optional(),
+  isLocked: z.boolean().optional(),
+  lockPassword: z.string().min(6).max(200).nullable().optional(),
   position: z.number().int().min(0).optional(),
   encryptionVersion: z.number().int().min(1).optional(),
 })
@@ -73,6 +75,8 @@ export const updateNoteSchema = z.object({
   isPinned: z.boolean().optional(),
   isArchived: z.boolean().optional(),
   isReadonly: z.boolean().optional(),
+  isLocked: z.boolean().optional(),
+  lockPassword: z.string().min(6).max(200).nullable().optional(),
   position: z.number().int().min(0).optional(),
   deletedAt: z.string().datetime().nullable().optional(),
   encryptionVersion: z.number().int().min(1).optional(),

@@ -12,6 +12,8 @@ import {
   FileText,
   FolderInput,
   Loader2,
+  Lock,
+  LockOpen,
   Maximize2,
   Minimize2,
   Pin,
@@ -60,6 +62,11 @@ type EditorPaneProps = {
     note: DecryptedNote,
     patch: { isPinned?: boolean; isFavorite?: boolean; isReadonly?: boolean }
   ) => void;
+  noteLockEnabled: boolean;
+  onToggleLockNote: (note: DecryptedNote) => void;
+  isSelectedNoteLocked: boolean;
+  onUnlockSelectedNote: () => void;
+  onOpenMobileTabSwitcher: () => void;
   onSoftDeleteNote: (note: DecryptedNote) => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -89,15 +96,24 @@ export function EditorPane({
   onSaveContent,
   onMoveNote,
   onPatchNoteFlags,
+  noteLockEnabled,
+  onToggleLockNote,
+  isSelectedNoteLocked,
+  onUnlockSelectedNote,
+  onOpenMobileTabSwitcher,
   onSoftDeleteNote,
   isFullscreen,
   onToggleFullscreen,
 }: EditorPaneProps) {
   const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
   const canvasTitleRef = useRef(canvasTitle);
-  const latestContentRef = useRef<string | null>(null);
+  const latestContentRef = useRef<{ noteId: string; content: string } | null>(
+    null
+  );
+  const latestTitleRef = useRef<{ noteId: string; title: string } | null>(null);
   const lastSavedContentRef = useRef<string | null>(null);
   const isDirtyRef = useRef(false);
+  const isTitleDirtyRef = useRef(false);
   const [bodyContentState, setBodyContentState] = useState({
     key: editorKey,
     hasContent: false,
@@ -199,34 +215,95 @@ export function EditorPane({
 
   const flushSave = useCallback(
     (options?: { keepalive?: boolean }) => {
-      const noteId = activeNoteIdRef.current;
-      const content = latestContentRef.current;
-      if (!noteId || !content || !isDirtyRef.current) return;
+      const latestTitle = latestTitleRef.current;
+      const latestContent = latestContentRef.current;
+
+      const shouldSaveTitle = Boolean(
+        isTitleDirtyRef.current && latestTitle && latestTitle.title.trim()
+      );
+      const shouldSaveContent = Boolean(
+        isDirtyRef.current && latestContent && latestContent.content
+      );
+
+      if (!shouldSaveTitle && !shouldSaveContent) return;
+
+      const titleNoteId = latestTitle?.noteId;
+      const titleValue = latestTitle?.title.trim();
+      const contentNoteId = latestContent?.noteId;
+      const contentValue = latestContent?.content;
 
       const currentTitle =
-        canvasTitleRef.current.trim() || PORTAL_MESSAGES.notes.defaults.untitledNote;
+        titleValue ||
+        canvasTitleRef.current.trim() ||
+        PORTAL_MESSAGES.notes.defaults.untitledNote;
+
       if (
-        noteId === DRAFT_NOTE_ID &&
-        isTipTapContentEmpty(content) &&
+        (titleNoteId === DRAFT_NOTE_ID || contentNoteId === DRAFT_NOTE_ID) &&
+        (!contentValue || isTipTapContentEmpty(contentValue)) &&
         currentTitle === PORTAL_MESSAGES.notes.defaults.untitledNote
       ) {
+        isTitleDirtyRef.current = false;
         isDirtyRef.current = false;
         onSaveStatusChange("idle");
         return;
       }
 
-      isDirtyRef.current = false;
-      onSaveContent(noteId, content, options).then((ok) => {
-        if (activeNoteIdRef.current !== noteId) return;
-        if (ok) {
-          lastSavedContentRef.current = content;
-        } else {
-          // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
-          isDirtyRef.current = true;
+      const promises: Promise<boolean>[] = [];
+
+      // For a brand-new draft, never run onRenameNote and onSaveContent in parallel
+      // or both would POST /api/notes and create duplicate notes with the same title.
+      const isDraftBothDirty =
+        shouldSaveTitle &&
+        shouldSaveContent &&
+        titleNoteId === DRAFT_NOTE_ID &&
+        contentNoteId === DRAFT_NOTE_ID;
+
+      if (shouldSaveTitle && titleNoteId && titleValue && !isDraftBothDirty) {
+        isTitleDirtyRef.current = false;
+        promises.push(
+          onRenameNote(titleNoteId, titleValue).then((ok) => {
+            if (!ok && activeNoteIdRef.current === titleNoteId) {
+              isTitleDirtyRef.current = true;
+            }
+            return ok;
+          })
+        );
+      }
+
+      if (shouldSaveContent && contentNoteId && contentValue) {
+        if (isDraftBothDirty) {
+          isTitleDirtyRef.current = false;
         }
-      });
+        isDirtyRef.current = false;
+        promises.push(
+          onSaveContent(contentNoteId, contentValue, options).then((ok) => {
+            if (activeNoteIdRef.current !== contentNoteId) return ok;
+            if (ok) {
+              lastSavedContentRef.current = contentValue;
+            } else {
+              // Keep dirty flag so the user can retry Ctrl+S or flush on exit.
+              isDirtyRef.current = true;
+              if (isDraftBothDirty) {
+                isTitleDirtyRef.current = true;
+              }
+            }
+            return ok;
+          })
+        );
+      }
+
+      if (shouldSaveTitle && !shouldSaveContent) {
+        onSaveStatusChange("saving");
+        Promise.all(promises).then((results) => {
+          if (results.every(Boolean)) {
+            onSaveStatusChange("saved");
+          } else {
+            onSaveStatusChange("error");
+          }
+        });
+      }
     },
-    [onSaveContent, onSaveStatusChange]
+    [onRenameNote, onSaveContent, onSaveStatusChange]
   );
 
   // When switching between distinct notes or unmounting, flush unsaved changes.
@@ -241,14 +318,21 @@ export function EditorPane({
     );
   }, [editorKey, loadingContent, noteContent]);
 
+  const flushSaveRef = useRef(flushSave);
+  useEffect(() => {
+    flushSaveRef.current = flushSave;
+  }, [flushSave]);
+
   useEffect(() => {
     latestContentRef.current = null;
+    latestTitleRef.current = null;
     isDirtyRef.current = false;
+    isTitleDirtyRef.current = false;
 
     return () => {
-      flushSave({ keepalive: true });
+      flushSaveRef.current({ keepalive: true });
     };
-  }, [editorKey, flushSave]);
+  }, [editorKey]);
 
   // Intercept Ctrl+S / Cmd+S and flush on tab switch, window blur, or close.
   useEffect(() => {
@@ -279,7 +363,7 @@ export function EditorPane({
     }
 
     function handleBeforeUnload(e: BeforeUnloadEvent) {
-      if (isDirtyRef.current) {
+      if (isDirtyRef.current || isTitleDirtyRef.current) {
         flushSave({ keepalive: true });
         e.preventDefault();
       }
@@ -302,7 +386,7 @@ export function EditorPane({
 
   function handleContentChange(jsonString: string) {
     if (!selectedNote) return;
-    latestContentRef.current = jsonString;
+    latestContentRef.current = { noteId: selectedNote.id, content: jsonString };
     const isEmpty = isTipTapContentEmpty(jsonString);
     setBodyContentState({ key: editorKey, hasContent: !isEmpty });
 
@@ -406,6 +490,16 @@ export function EditorPane({
             </span>
           )}
 
+          <button
+            type="button"
+            onClick={onOpenMobileTabSwitcher}
+            title="Open tabs"
+            aria-label={`${openTabs.length} open tabs`}
+            className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-[5px] border-[1.5px] border-text-soft/75 px-1 text-[11px] font-semibold leading-none text-text-soft transition hover:border-white hover:text-white md:hidden cursor-pointer"
+          >
+            {openTabs.length}
+          </button>
+
           {openTabs.length > 0 && (
             <div
               ref={tabStripRef}
@@ -499,116 +593,153 @@ export function EditorPane({
 
         {selectedNote && (
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => editorRef.current?.chain().focus().undo().run()}
-              disabled={!historyState.canUndo}
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo"
-              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => editorRef.current?.chain().focus().redo().run()}
-              disabled={!historyState.canRedo}
-              title="Redo (Ctrl+Y)"
-              aria-label="Redo"
-              className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
-            >
-              <Redo2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => flushSave()}
-              disabled={saveStatus === "saving" || isEmptyUntitledDraft}
-              title={
-                isEmptyUntitledDraft
-                  ? "Add a title or content first"
-                  : "Save (Ctrl+S)"
-              }
-              aria-label="Save note"
-              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                saveStatus === "dirty"
-                  ? "bg-white/10 text-amber-300"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Save className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchOpen((prev) => !prev)}
-              title="Search in note (Ctrl+F)"
-              aria-label="Search in note"
-              aria-pressed={searchOpen}
-              className={`rounded p-1.5 transition cursor-pointer ${
-                searchOpen
-                  ? "bg-white/10 text-accent"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Search className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={isEmptyUntitledDraft}
-              onClick={() =>
-                onPatchNoteFlags(selectedNote, {
-                  isPinned: !selectedNote.isPinned,
-                })
-              }
-              title={
-                isEmptyUntitledDraft
-                  ? "Add a title or content first"
-                  : selectedNote.isPinned
-                    ? PORTAL_MESSAGES.common.unpin
-                    : PORTAL_MESSAGES.common.pin
-              }
-              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                selectedNote.isPinned
-                  ? "bg-white/10 text-accent"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Pin className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={isEmptyUntitledDraft}
-              onClick={() =>
-                onPatchNoteFlags(selectedNote, {
-                  isFavorite: !selectedNote.isFavorite,
-                })
-              }
-              title={
-                isEmptyUntitledDraft
-                  ? "Add a title or content first"
-                  : selectedNote.isFavorite
-                    ? PORTAL_MESSAGES.common.unfavorite
-                    : PORTAL_MESSAGES.common.favorite
-              }
-              className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                selectedNote.isFavorite
-                  ? "bg-white/10 text-accent"
-                  : "text-subtle hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Star
-                className={`h-3.5 w-3.5 ${
-                  selectedNote.isFavorite ? "fill-accent" : ""
-                }`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => onSoftDeleteNote(selectedNote)}
-              title={PORTAL_MESSAGES.common.delete}
-              className="rounded p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            {!isSelectedNoteLocked && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => editorRef.current?.chain().focus().undo().run()}
+                  disabled={!historyState.canUndo}
+                  title="Undo (Ctrl+Z)"
+                  aria-label="Undo"
+                  className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => editorRef.current?.chain().focus().redo().run()}
+                  disabled={!historyState.canRedo}
+                  title="Redo (Ctrl+Y)"
+                  aria-label="Redo"
+                  className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+                >
+                  <Redo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => flushSave()}
+                  disabled={saveStatus === "saving" || isEmptyUntitledDraft}
+                  title={
+                    isEmptyUntitledDraft
+                      ? "Add a title or content first"
+                      : "Save (Ctrl+S)"
+                  }
+                  aria-label="Save note"
+                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    saveStatus === "dirty"
+                      ? "bg-white/10 text-amber-300"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Save className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen((prev) => !prev)}
+                  title="Search in note (Ctrl+F)"
+                  aria-label="Search in note"
+                  aria-pressed={searchOpen}
+                  className={`rounded p-1.5 transition cursor-pointer ${
+                    searchOpen
+                      ? "bg-white/10 text-accent"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Search className="h-3.5 w-3.5" />
+                </button>
+                {(noteLockEnabled || selectedNote.isLocked) && (
+                  <button
+                    type="button"
+                    disabled={isEmptyUntitledDraft}
+                    onClick={() => onToggleLockNote(selectedNote)}
+                    title={
+                      selectedNote.isLocked
+                        ? PORTAL_MESSAGES.noteLock.removeLockPermanentTitle
+                        : PORTAL_MESSAGES.noteLock.lockNote
+                    }
+                    aria-label={
+                      selectedNote.isLocked
+                        ? PORTAL_MESSAGES.noteLock.removeLock
+                        : PORTAL_MESSAGES.noteLock.lockNote
+                    }
+                    className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                      selectedNote.isLocked
+                        ? "bg-accent/20 text-accent hover:bg-accent/30"
+                        : "text-subtle hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    {selectedNote.isLocked ? (
+                      <Lock className="h-3.5 w-3.5" />
+                    ) : (
+                      <LockOpen className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                )}
+              </>
+            )}
+
+            {!isSelectedNoteLocked && (
+              <>
+                <button
+                  type="button"
+                  disabled={isEmptyUntitledDraft}
+                  onClick={() =>
+                    onPatchNoteFlags(selectedNote, {
+                      isPinned: !selectedNote.isPinned,
+                    })
+                  }
+                  title={
+                    isEmptyUntitledDraft
+                      ? "Add a title or content first"
+                      : selectedNote.isPinned
+                        ? PORTAL_MESSAGES.common.unpin
+                        : PORTAL_MESSAGES.common.pin
+                  }
+                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    selectedNote.isPinned
+                      ? "bg-white/10 text-accent"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Pin className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={isEmptyUntitledDraft}
+                  onClick={() =>
+                    onPatchNoteFlags(selectedNote, {
+                      isFavorite: !selectedNote.isFavorite,
+                    })
+                  }
+                  title={
+                    isEmptyUntitledDraft
+                      ? "Add a title or content first"
+                      : selectedNote.isFavorite
+                        ? PORTAL_MESSAGES.common.unfavorite
+                        : PORTAL_MESSAGES.common.favorite
+                  }
+                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    selectedNote.isFavorite
+                      ? "bg-white/10 text-accent"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Star
+                    className={`h-3.5 w-3.5 ${
+                      selectedNote.isFavorite ? "fill-accent" : ""
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSoftDeleteNote(selectedNote)}
+                  title={PORTAL_MESSAGES.common.delete}
+                  className="rounded p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -636,7 +767,28 @@ export function EditorPane({
       {/* Document Writing Area */}
       <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
         {selectedNote ? (
-          loadingContent ? (
+          isSelectedNoteLocked ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-accent/40 bg-surface-deep text-accent">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-white">
+                  {selectedNote.title}
+                </h2>
+                <p className="text-xs text-muted">
+                  {PORTAL_MESSAGES.noteLock.lockedDescription}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onUnlockSelectedNote}
+                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover cursor-pointer"
+              >
+                {PORTAL_MESSAGES.noteLock.unlockNote}
+              </button>
+            </div>
+          ) : loadingContent ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-sm text-subtle">
               <Loader2 className="h-4 w-4 animate-spin" />
               {PORTAL_MESSAGES.notes.empty.loadingContent}
@@ -656,12 +808,7 @@ export function EditorPane({
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (
-                        !savingTitle &&
-                        canvasTitle.trim() !== selectedNote.title
-                      ) {
-                        onRenameNote(selectedNote.id, canvasTitle);
-                      }
+                      flushSave();
                     }}
                     className="min-w-0 flex-1"
                   >
@@ -669,15 +816,26 @@ export function EditorPane({
                       type="text"
                       value={canvasTitle}
                       readOnly={selectedNote.isReadonly}
-                      onChange={(e) => onCanvasTitleChange(e.target.value)}
-                      onBlur={() => {
-                        if (
-                          !selectedNote.isReadonly &&
-                          !savingTitle &&
-                          canvasTitle.trim() &&
-                          canvasTitle.trim() !== selectedNote.title
-                        ) {
-                          onRenameNote(selectedNote.id, canvasTitle);
+                      onChange={(e) => {
+                        const nextTitle = e.target.value;
+                        onCanvasTitleChange(nextTitle);
+                        if (!selectedNote.isReadonly) {
+                          latestTitleRef.current = {
+                            noteId: selectedNote.id,
+                            title: nextTitle,
+                          };
+                          const changed =
+                            nextTitle.trim() !== selectedNote.title;
+                          isTitleDirtyRef.current = changed;
+                          if (changed) {
+                            onSaveStatusChange("dirty");
+                          } else if (!isDirtyRef.current) {
+                            onSaveStatusChange(
+                              selectedNote.id === DRAFT_NOTE_ID
+                                ? "idle"
+                                : "saved"
+                            );
+                          }
                         }
                       }}
                       placeholder="Note title"

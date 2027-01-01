@@ -11,8 +11,10 @@ export function serializeNotebook(row: typeof notebooks.$inferSelect) {
 }
 
 export function serializeNote(row: typeof notes.$inferSelect) {
+  const { lockPasswordHash: _lockPasswordHash, ...safeRow } = row;
+  void _lockPasswordHash;
   return {
-    ...row,
+    ...safeRow,
     titleCiphertext: row.titleCiphertext.toString("base64"),
     titleNonce: row.titleNonce.toString("base64"),
   };

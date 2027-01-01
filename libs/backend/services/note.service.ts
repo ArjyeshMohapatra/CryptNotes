@@ -1,3 +1,4 @@
+import { hashPassword } from "@/libs/auth";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 import { serializeNote } from "@/libs/serializers";
 import { AppError } from "../errors";
@@ -73,7 +74,8 @@ export const noteService = {
       }
     }
 
-    const { titleCiphertext, titleNonce, deletedAt, ...rest } = payload;
+    const { titleCiphertext, titleNonce, deletedAt, lockPassword, ...rest } =
+      payload;
 
     const updateData: Record<string, unknown> = {
       ...rest,
@@ -88,6 +90,13 @@ export const noteService = {
     }
     if (deletedAt !== undefined) {
       updateData.deletedAt = deletedAt ? new Date(deletedAt) : null;
+    }
+    if (lockPassword !== undefined) {
+      updateData.lockPasswordHash = lockPassword
+        ? await hashPassword(lockPassword)
+        : null;
+    } else if (payload.isLocked === false) {
+      updateData.lockPasswordHash = null;
     }
 
     const updated = await noteRepository.updateByIdAndUser(

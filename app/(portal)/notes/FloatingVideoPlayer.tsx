@@ -179,8 +179,11 @@ export function FloatingVideoPlayer({
   }, []);
 
   function startDrag(e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
+    const target = e.currentTarget;
+    target.setPointerCapture?.(e.pointerId);
+
     const startX = e.clientX;
     const startY = e.clientY;
     const startLeft = box.left;
@@ -190,6 +193,7 @@ export function FloatingVideoPlayer({
     setIsInteracting(true);
 
     function onPointerMove(moveEvent: PointerEvent) {
+      if (moveEvent.pointerId !== e.pointerId) return;
       setBox(
         clampBox(
           startLeft + (moveEvent.clientX - startX),
@@ -200,7 +204,11 @@ export function FloatingVideoPlayer({
       );
     }
 
-    function cleanup() {
+    function cleanup(endEvent?: PointerEvent) {
+      if (endEvent && endEvent.pointerId !== e.pointerId) return;
+      if (target.hasPointerCapture?.(e.pointerId)) {
+        target.releasePointerCapture?.(e.pointerId);
+      }
       setIsInteracting(false);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", cleanup);
@@ -213,15 +221,19 @@ export function FloatingVideoPlayer({
   }
 
   function startResize(corner: Corner, e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    const target = e.currentTarget;
+    target.setPointerCapture?.(e.pointerId);
+
     const startX = e.clientX;
     const startY = e.clientY;
     const start = { ...box };
     setIsInteracting(true);
 
     function onPointerMove(moveEvent: PointerEvent) {
+      if (moveEvent.pointerId !== e.pointerId) return;
       const dx = moveEvent.clientX - startX;
       const dy = moveEvent.clientY - startY;
 
@@ -250,7 +262,11 @@ export function FloatingVideoPlayer({
       setBox(clampBox(left, top, width, height));
     }
 
-    function cleanup() {
+    function cleanup(endEvent?: PointerEvent) {
+      if (endEvent && endEvent.pointerId !== e.pointerId) return;
+      if (target.hasPointerCapture?.(e.pointerId)) {
+        target.releasePointerCapture?.(e.pointerId);
+      }
       setIsInteracting(false);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", cleanup);
@@ -274,23 +290,26 @@ export function FloatingVideoPlayer({
       }}
       className="fixed z-50 flex flex-col overflow-visible rounded-xl border border-white/15 bg-rail shadow-2xl shadow-black/55"
     >
-      {/* Top bar with centered drag handle & close button */}
-      <div className="relative flex h-7 shrink-0 items-center justify-end rounded-t-xl border-b border-white/10 bg-surface-deep px-1.5">
+      {/* Top bar with draggable handle & close button */}
+      <div
+        onPointerDown={startDrag}
+        className="relative flex h-8 shrink-0 touch-none select-none cursor-grab items-center justify-end rounded-t-xl border-b border-white/10 bg-surface-deep px-1.5 active:cursor-grabbing md:h-7"
+      >
         <div
-          onPointerDown={startDrag}
           title="Drag to move video"
           aria-label="Drag to move video"
-          className="absolute left-1/2 top-1/2 flex h-5 w-16 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full text-faint transition hover:bg-white/10 hover:text-white active:cursor-grabbing"
+          className="pointer-events-none absolute left-1/2 top-1/2 flex h-5 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-faint"
         >
           <GripHorizontal className="h-4 w-4" />
         </div>
 
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={onClose}
           title="Close video"
           aria-label="Close video"
-          className="relative z-10 flex h-5 w-5 items-center justify-center rounded text-subtle transition hover:bg-white/10 hover:text-white cursor-pointer"
+          className="relative z-10 flex h-6 w-6 items-center justify-center rounded text-subtle transition hover:bg-white/10 hover:text-white cursor-pointer md:h-5 md:w-5"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -323,26 +342,26 @@ export function FloatingVideoPlayer({
         {isInteracting && <div className="absolute inset-0 z-20" />}
       </div>
 
-      {/* 4 diagonal corner resize handles */}
+      {/* 4 diagonal corner resize handles (larger touch targets on mobile) */}
       <div
         onPointerDown={(e) => startResize("nw", e)}
         title="Resize"
-        className="absolute -left-1.5 -top-1.5 z-30 h-3.5 w-3.5 cursor-nwse-resize rounded-tl-xl hover:border-l-2 hover:border-t-2 hover:border-accent"
+        className="absolute -left-2 -top-2 z-30 h-6 w-6 touch-none cursor-nwse-resize rounded-tl-xl hover:border-l-2 hover:border-t-2 hover:border-accent md:-left-1.5 md:-top-1.5 md:h-4 md:w-4"
       />
       <div
         onPointerDown={(e) => startResize("ne", e)}
         title="Resize"
-        className="absolute -right-1.5 -top-1.5 z-30 h-3.5 w-3.5 cursor-nesw-resize rounded-tr-xl hover:border-r-2 hover:border-t-2 hover:border-accent"
+        className="absolute -right-2 -top-2 z-30 h-6 w-6 touch-none cursor-nesw-resize rounded-tr-xl hover:border-r-2 hover:border-t-2 hover:border-accent md:-right-1.5 md:-top-1.5 md:h-4 md:w-4"
       />
       <div
         onPointerDown={(e) => startResize("sw", e)}
         title="Resize"
-        className="absolute -bottom-1.5 -left-1.5 z-30 h-3.5 w-3.5 cursor-nesw-resize rounded-bl-xl hover:border-b-2 hover:border-l-2 hover:border-accent"
+        className="absolute -bottom-2 -left-2 z-30 h-6 w-6 touch-none cursor-nesw-resize rounded-bl-xl hover:border-b-2 hover:border-l-2 hover:border-accent md:-bottom-1.5 md:-left-1.5 md:h-4 md:w-4"
       />
       <div
         onPointerDown={(e) => startResize("se", e)}
         title="Resize"
-        className="absolute -bottom-1.5 -right-1.5 z-30 h-3.5 w-3.5 cursor-nwse-resize rounded-br-xl hover:border-b-2 hover:border-r-2 hover:border-accent"
+        className="absolute -bottom-2 -right-2 z-30 h-6 w-6 touch-none cursor-nwse-resize rounded-br-xl hover:border-b-2 hover:border-r-2 hover:border-accent md:-bottom-1.5 md:-right-1.5 md:h-4 md:w-4"
       />
     </div>
   );
