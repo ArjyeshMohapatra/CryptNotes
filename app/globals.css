@@ -36,10 +36,16 @@
   --color-glow-dark: #2a2d3b;
 }
 
+html {
+  background-color: var(--color-bg);
+  overscroll-behavior: none;
+}
+
 body {
   background-color: var(--color-bg);
   color: var(--color-foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  overscroll-behavior: none;
 }
 
 /* TipTap editor typography & elements */
