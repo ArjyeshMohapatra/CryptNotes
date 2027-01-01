@@ -15,6 +15,7 @@ export const openApiSpec = {
   tags: [
     { name: "Health", description: "Database & service health check" },
     { name: "Auth", description: "Authentication & session management" },
+    { name: "Preferences", description: "User lock settings & workspace tab order" },
     { name: "Notebooks", description: "Encrypted notebooks CRUD" },
     { name: "Notes", description: "Encrypted notes CRUD" },
     { name: "Note Blocks", description: "Encrypted note content blocks" },
@@ -24,7 +25,7 @@ export const openApiSpec = {
       cookieAuth: {
         type: "apiKey",
         in: "cookie",
-        name: "session",
+        name: "cryptnotes_session",
         description: "HttpOnly session cookie set by /api/auth/login or /api/auth/signup",
       },
     },
@@ -59,7 +60,7 @@ export const openApiSpec = {
         properties: {
           username: { type: "string", minLength: 3, maxLength: 50 },
           email: { type: "string", format: "email" },
-          password: { type: "string", minLength: 10 },
+          password: { type: "string", minLength: 6 },
           kdfSalt: { type: "string", format: "byte" },
           kdfParameters: { $ref: "#/components/schemas/KdfParameters" },
           wrappedMasterKey: { type: "string", format: "byte" },
@@ -96,6 +97,7 @@ export const openApiSpec = {
           icon: { type: "string", nullable: true },
           isPinned: { type: "boolean" },
           position: { type: "integer" },
+          deletedAt: { type: "string", format: "date-time", nullable: true },
           encryptionVersion: { type: "integer" },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
@@ -129,6 +131,8 @@ export const openApiSpec = {
           icon: { type: "string", maxLength: 100, nullable: true },
           isPinned: { type: "boolean" },
           position: { type: "integer", minimum: 0 },
+          deletedAt: { type: "string", format: "date-time", nullable: true },
+          trashLinkedNotes: { type: "boolean" },
           encryptionVersion: { type: "integer", minimum: 1 },
         },
       },
@@ -142,6 +146,8 @@ export const openApiSpec = {
           isFavorite: { type: "boolean" },
           isPinned: { type: "boolean" },
           isArchived: { type: "boolean" },
+          isReadonly: { type: "boolean" },
+          isLocked: { type: "boolean" },
           position: { type: "integer" },
           encryptionVersion: { type: "integer" },
           deletedAt: { type: "string", format: "date-time", nullable: true },
@@ -159,6 +165,9 @@ export const openApiSpec = {
           isFavorite: { type: "boolean" },
           isPinned: { type: "boolean" },
           isArchived: { type: "boolean" },
+          isReadonly: { type: "boolean" },
+          isLocked: { type: "boolean" },
+          lockPassword: { type: "string", minLength: 6, maxLength: 200, nullable: true },
           position: { type: "integer", minimum: 0 },
           encryptionVersion: { type: "integer", minimum: 1 },
         },
@@ -172,9 +181,84 @@ export const openApiSpec = {
           isFavorite: { type: "boolean" },
           isPinned: { type: "boolean" },
           isArchived: { type: "boolean" },
+          isReadonly: { type: "boolean" },
+          isLocked: { type: "boolean" },
+          lockPassword: { type: "string", minLength: 6, maxLength: 200, nullable: true },
           position: { type: "integer", minimum: 0 },
           deletedAt: { type: "string", format: "date-time", nullable: true },
           encryptionVersion: { type: "integer", minimum: 1 },
+        },
+      },
+      UserPreferences: {
+        type: "object",
+        properties: {
+          appLockEnabled: { type: "boolean" },
+          hasAppLockPassword: { type: "boolean" },
+          noteLockEnabled: { type: "boolean" },
+          noteLockMode: { type: "string", enum: ["shared", "per_note"] },
+          hasSharedNoteLockPassword: { type: "boolean" },
+          openTabIds: {
+            type: "array",
+            items: { type: "string", format: "uuid" },
+          },
+        },
+      },
+      UpdatePreferencesRequest: {
+        type: "object",
+        properties: {
+          appLockEnabled: { type: "boolean" },
+          appLockPassword: { type: "string", minLength: 6, maxLength: 200 },
+          currentAppLockPassword: { type: "string", minLength: 6, maxLength: 200 },
+          noteLockEnabled: { type: "boolean" },
+          noteLockMode: { type: "string", enum: ["shared", "per_note"] },
+          sharedNoteLockPassword: { type: "string", minLength: 6, maxLength: 200 },
+          openTabIds: {
+            type: "array",
+            maxItems: 100,
+            items: { type: "string", format: "uuid" },
+          },
+        },
+      },
+      VerifyLockPasswordRequest: {
+        type: "object",
+        required: ["scope", "password"],
+        properties: {
+          scope: { type: "string", enum: ["app", "note"] },
+          password: { type: "string", minLength: 6, maxLength: 200 },
+          noteId: { type: "string", format: "uuid" },
+        },
+      },
+      ResetAppLockRequest: {
+        type: "object",
+        required: ["accountPassword"],
+        properties: {
+          accountPassword: { type: "string", minLength: 6 },
+        },
+      },
+      ChangePasswordRequest: {
+        type: "object",
+        required: [
+          "currentPassword",
+          "newPassword",
+          "kdfSalt",
+          "kdfParameters",
+          "wrappedMasterKey",
+          "wrapNonce",
+        ],
+        properties: {
+          currentPassword: { type: "string", minLength: 6 },
+          newPassword: { type: "string", minLength: 6 },
+          kdfSalt: { type: "string", format: "byte" },
+          kdfParameters: { $ref: "#/components/schemas/KdfParameters" },
+          wrappedMasterKey: { type: "string", format: "byte" },
+          wrapNonce: { type: "string", format: "byte" },
+        },
+      },
+      DeleteAccountRequest: {
+        type: "object",
+        required: ["password"],
+        properties: {
+          password: { type: "string", minLength: 6 },
         },
       },
       NoteBlock: {
@@ -329,6 +413,227 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/auth/logout-all": {
+      post: {
+        tags: ["Auth"],
+        summary: "Revoke all active sessions for the current user (including this device)",
+        security: [{ cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "All sessions revoked",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { status: { type: "boolean" } },
+                },
+              },
+            },
+          },
+          "401": { description: "Unauthorized" },
+        },
+      },
+    },
+    "/api/auth/change-password": {
+      get: {
+        tags: ["Auth"],
+        summary: "Get current wrapped master key metadata for client-side re-wrapping",
+        security: [{ cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "Wrapped key metadata returned",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    encryption: {
+                      type: "object",
+                      properties: {
+                        kdfSalt: { type: "string", format: "byte" },
+                        kdfParameters: {
+                          $ref: "#/components/schemas/KdfParameters",
+                        },
+                        wrappedMasterKey: { type: "string", format: "byte" },
+                        wrapNonce: { type: "string", format: "byte" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "Unauthorized" },
+          "500": { description: "Encryption keys not found" },
+        },
+      },
+      post: {
+        tags: ["Auth"],
+        summary: "Change account password and atomically update re-wrapped master key",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ChangePasswordRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Password and encryption keys updated" },
+          "400": { description: "Validation failed" },
+          "401": { description: "Unauthorized or current password incorrect" },
+        },
+      },
+    },
+    "/api/auth/delete-account": {
+      post: {
+        tags: ["Auth"],
+        summary: "Permanently delete account and all user data (cascading)",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/DeleteAccountRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Account deleted and session cleared",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { deleted: { type: "boolean" } },
+                },
+              },
+            },
+          },
+          "400": { description: "Validation failed" },
+          "401": { description: "Unauthorized or incorrect password" },
+        },
+      },
+    },
+    "/api/preferences": {
+      get: {
+        tags: ["Preferences"],
+        summary: "Get current user preferences (app lock, note lock, open tab order)",
+        security: [{ cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "User preferences",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    preferences: {
+                      $ref: "#/components/schemas/UserPreferences",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "Unauthorized" },
+        },
+      },
+      patch: {
+        tags: ["Preferences"],
+        summary: "Update user preferences (hashing lock passwords with Argon2id)",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/UpdatePreferencesRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Updated preferences",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    preferences: {
+                      $ref: "#/components/schemas/UserPreferences",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Validation failed or missing required password" },
+          "401": { description: "Unauthorized or incorrect app lock password" },
+        },
+      },
+    },
+    "/api/preferences/verify-lock": {
+      post: {
+        tags: ["Preferences"],
+        summary: "Verify an app lock or note lock password",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/VerifyLockPasswordRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Password valid",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { valid: { type: "boolean" } },
+                },
+              },
+            },
+          },
+          "400": { description: "Validation failed or no lock password configured" },
+          "401": { description: "Unauthorized or incorrect password" },
+          "404": { description: "Note not found" },
+        },
+      },
+    },
+    "/api/preferences/reset-app-lock": {
+      post: {
+        tags: ["Preferences"],
+        summary: "Disable and reset app lock using account login password",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ResetAppLockRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "App lock reset and disabled",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { status: { type: "boolean" } },
+                },
+              },
+            },
+          },
+          "400": { description: "Validation failed" },
+          "401": { description: "Unauthorized or incorrect account password" },
+        },
+      },
+    },
     "/api/auth/me": {
       get: {
         tags: ["Auth"],
@@ -343,8 +648,17 @@ export const openApiSpec = {
     "/api/notebooks": {
       get: {
         tags: ["Notebooks"],
-        summary: "List all notebooks for current user",
+        summary: "List active or soft-deleted notebooks for current user",
         security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            name: "trashed",
+            in: "query",
+            required: false,
+            schema: { type: "boolean" },
+            description: "Set to true to list soft-deleted notebooks in Bin",
+          },
+        ],
         responses: {
           "200": {
             description: "List of encrypted notebooks",
@@ -415,7 +729,7 @@ export const openApiSpec = {
       },
       delete: {
         tags: ["Notebooks"],
-        summary: "Delete a notebook (fails with 409 if it contains notes/sub-notebooks)",
+        summary: "Permanently delete a notebook with configurable linked-note action",
         security: [{ cookieAuth: [] }],
         parameters: [
           {
@@ -423,6 +737,13 @@ export const openApiSpec = {
             in: "path",
             required: true,
             schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "notesAction",
+            in: "query",
+            required: false,
+            schema: { type: "string", enum: ["unassign", "trash", "delete"] },
+            description: "How to handle notes linked to this notebook (default: unassign)",
           },
         ],
         responses: {
@@ -436,7 +757,7 @@ export const openApiSpec = {
     "/api/notes": {
       get: {
         tags: ["Notes"],
-        summary: "List non-deleted notes for current user",
+        summary: "List active or soft-deleted notes for current user",
         security: [{ cookieAuth: [] }],
         parameters: [
           {
@@ -444,6 +765,13 @@ export const openApiSpec = {
             in: "query",
             required: false,
             schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "trashed",
+            in: "query",
+            required: false,
+            schema: { type: "boolean" },
+            description: "Set to true to list soft-deleted notes in Bin",
           },
         ],
         responses: {
