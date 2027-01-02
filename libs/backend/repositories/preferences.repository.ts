@@ -28,6 +28,7 @@ export const preferencesRepository = {
           noteLockMode: values.noteLockMode,
           sharedNoteLockPasswordHash: values.sharedNoteLockPasswordHash,
           openTabIds: values.openTabIds,
+          theme: values.theme,
           updatedAt: values.updatedAt,
         },
       })

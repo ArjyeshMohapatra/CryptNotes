@@ -113,6 +113,7 @@ export const userPreferences = pgTable("user_preferences", {
     .default("shared"),
   sharedNoteLockPasswordHash: text("shared_note_lock_password_hash"),
   openTabIds: jsonb("open_tab_ids").$type<string[]>().notNull().default([]),
+  theme: varchar("theme", { length: 16 }).notNull().default("system"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

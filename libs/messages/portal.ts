@@ -74,6 +74,12 @@ export const PORTAL_MESSAGES = {
       logout: "Logout",
       expandSidebar: "Extend sidebar",
       collapseSidebar: "Collapse sidebar",
+      theme: {
+        label: "Appearance",
+        system: "System",
+        dark: "Dark",
+        light: "Light",
+      },
     },
     search: {
       notes: "Search Notes",

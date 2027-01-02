@@ -4,6 +4,8 @@ export type UserPreferencesRow = typeof userPreferences.$inferSelect;
 
 export type NoteLockMode = "shared" | "per_note";
 
+export type ThemeMode = "system" | "dark" | "light";
+
 export type SafePreferencesDto = {
   appLockEnabled: boolean;
   hasAppLockPassword: boolean;
@@ -11,6 +13,7 @@ export type SafePreferencesDto = {
   noteLockMode: NoteLockMode;
   hasSharedNoteLockPassword: boolean;
   openTabIds: string[];
+  theme: ThemeMode;
 };
 
 export type UpdatePreferencesPayload = {
@@ -21,6 +24,7 @@ export type UpdatePreferencesPayload = {
   noteLockMode?: NoteLockMode;
   sharedNoteLockPassword?: string;
   openTabIds?: string[];
+  theme?: ThemeMode;
 };
 
 export type VerifyLockPayload = {

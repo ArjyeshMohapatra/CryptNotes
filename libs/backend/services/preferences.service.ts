@@ -4,6 +4,7 @@ import { AppError } from "../errors";
 import { HTTP_STATUS } from "../utils";
 import type {
   SafePreferencesDto,
+  ThemeMode,
   UpdatePreferencesPayload,
   UserPreferencesRow,
   VerifyLockPayload,
@@ -11,6 +12,11 @@ import type {
 import { authRepository } from "../repositories/auth.repository";
 import { noteRepository } from "../repositories/note.repository";
 import { preferencesRepository } from "../repositories/preferences.repository";
+
+function normalizeTheme(raw: string | null | undefined): ThemeMode {
+  if (raw === "dark" || raw === "light" || raw === "system") return raw;
+  return "system";
+}
 
 function toSafePreferencesDto(
   row: UserPreferencesRow | null
@@ -22,6 +28,7 @@ function toSafePreferencesDto(
     noteLockMode: row?.noteLockMode === "per_note" ? "per_note" : "shared",
     hasSharedNoteLockPassword: Boolean(row?.sharedNoteLockPasswordHash),
     openTabIds: Array.isArray(row?.openTabIds) ? row.openTabIds : [],
+    theme: normalizeTheme(row?.theme),
   };
 }
 
@@ -81,6 +88,7 @@ export const preferencesService = {
     const nextOpenTabIds =
       data.openTabIds ??
       (Array.isArray(existing?.openTabIds) ? existing.openTabIds : []);
+    const nextTheme = data.theme ?? normalizeTheme(existing?.theme);
 
     if (nextAppLockEnabled && !nextAppLockPasswordHash) {
       throw new AppError(
@@ -108,6 +116,7 @@ export const preferencesService = {
       noteLockMode: nextNoteLockMode,
       sharedNoteLockPasswordHash: nextSharedNoteLockPasswordHash,
       openTabIds: nextOpenTabIds,
+      theme: nextTheme,
       updatedAt: now,
     });
 
