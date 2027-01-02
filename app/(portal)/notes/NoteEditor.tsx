@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
+import { Selection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
+import ListItem from "@tiptap/extension-list-item";
 import TextAlign from "@tiptap/extension-text-align";
 import Highlight from "@tiptap/extension-highlight";
 import TaskList from "@tiptap/extension-task-list";
@@ -91,6 +93,10 @@ const MIN_FONT_SIZE = 10;
 const MAX_FONT_SIZE = 48;
 const DEFAULT_FONT_SIZE = 15;
 const FONT_SIZE_STEP = 1;
+
+const FlexibleListItem = ListItem.extend({
+  content: "block+",
+});
 
 const HEADING_OPTIONS = [
   { value: "p", label: "Paragraph", size: 15, Icon: Pilcrow },
@@ -208,12 +214,14 @@ export function NoteEditor({
       StarterKit.configure({
         bulletList: false,
         orderedList: false,
+        listItem: false,
         codeBlock: false,
         link: {
           openOnClick: false,
           autolink: true,
         },
       }),
+      FlexibleListItem,
       CustomCodeBlock,
       StyledBulletList,
       StyledOrderedList,
@@ -245,6 +253,46 @@ export function NoteEditor({
     editorProps: {
       attributes: {
         class: "cryptnotes-editor",
+      },
+      handleKeyDown(view, event) {
+        if (event.key !== "Backspace") return false;
+        const { state, dispatch } = view;
+        const { selection, schema } = state;
+        if (!selection.empty) return false;
+        const { $from } = selection;
+
+        // 1) Empty code block -> replace with paragraph in place so nested lists never break.
+        if (
+          $from.parent.type.name === "codeBlock" &&
+          $from.parent.textContent.length === 0
+        ) {
+          const from = $from.before($from.depth);
+          const to = $from.after($from.depth);
+          const paragraph = schema.nodes.paragraph.create();
+          const tr = state.tr.replaceWith(from, to, paragraph);
+          tr.setSelection(Selection.near(tr.doc.resolve(from + 1)));
+          dispatch(tr);
+          return true;
+        }
+
+        // 2) Empty table (every cell empty) -> delete table in place and leave a paragraph.
+        for (let d = $from.depth; d > 0; d--) {
+          const node = $from.node(d);
+          if (node.type.name === "table") {
+            if (node.textContent.trim().length === 0) {
+              const from = $from.before(d);
+              const to = $from.after(d);
+              const paragraph = schema.nodes.paragraph.create();
+              const tr = state.tr.replaceWith(from, to, paragraph);
+              tr.setSelection(Selection.near(tr.doc.resolve(from + 1)));
+              dispatch(tr);
+              return true;
+            }
+            break;
+          }
+        }
+
+        return false;
       },
     },
     onSelectionUpdate() {

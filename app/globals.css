@@ -214,6 +214,15 @@ body {
   padding-left: 1.5rem;
 }
 
+/* Hide list marker when a list item starts directly with a code block or table */
+.cryptnotes-editor li:has(> .cryptnotes-code-block:first-child),
+.cryptnotes-editor li:has(> [data-node-view-wrapper]:first-child .cryptnotes-code-block),
+.cryptnotes-editor li:has(> div:first-child > .cryptnotes-code-block),
+.cryptnotes-editor li:has(> table:first-child),
+.cryptnotes-editor li:has(> .tableWrapper:first-child) {
+  list-style-type: none;
+}
+
 .cryptnotes-editor ul[data-type="taskList"] {
   list-style: none;
   padding-left: 0;
