@@ -80,6 +80,97 @@ export const authService = {
     return { status: true };
   },
 
+  async logoutAll(userId: string) {
+    await authRepository.deleteAllSessionsByUserId(userId);
+    return { status: true };
+  },
+
+  async getEncryptionKeys(userId: string): Promise<LoginEncryptionDto> {
+    const keyRow = await authRepository.findEncryptionKeysByUserId(userId);
+    if (!keyRow) {
+      throw new AppError(
+        HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        BACKEND_MESSAGES.auth.encryptionKeysNotFound
+      );
+    }
+
+    return {
+      kdfSalt: keyRow.kdfSalt.toString("base64"),
+      kdfParameters: keyRow.kdfParameters,
+      wrappedMasterKey: keyRow.wrappedMasterKey.toString("base64"),
+      wrapNonce: keyRow.wrapNonce.toString("base64"),
+    };
+  },
+
+  async changePassword(
+    userId: string,
+    input: {
+      currentPassword: string;
+      newPassword: string;
+      kdfSalt: string;
+      kdfParameters: {
+        memorySize: number;
+        iterations: number;
+        parallelism: number;
+      };
+      wrappedMasterKey: string;
+      wrapNonce: string;
+    }
+  ): Promise<{ status: true }> {
+    const passwordHash = await authRepository.findPasswordHashByUserId(userId);
+    if (!passwordHash) {
+      throw new AppError(
+        HTTP_STATUS.UNAUTHORIZED,
+        BACKEND_MESSAGES.common.unauthorized
+      );
+    }
+
+    const isValid = await verifyPassword(input.currentPassword, passwordHash);
+    if (!isValid) {
+      throw new AppError(
+        HTTP_STATUS.UNAUTHORIZED,
+        BACKEND_MESSAGES.auth.currentPasswordIncorrect
+      );
+    }
+
+    const nextHash = await hashPassword(input.newPassword);
+    await authRepository.updatePasswordAndKeys({
+      userId,
+      passwordHash: nextHash,
+      kdfSalt: Buffer.from(input.kdfSalt, "base64"),
+      kdfParameters: input.kdfParameters,
+      wrappedMasterKey: Buffer.from(input.wrappedMasterKey, "base64"),
+      wrapNonce: Buffer.from(input.wrapNonce, "base64"),
+      now: new Date(),
+    });
+
+    return { status: true };
+  },
+
+  async deleteAccount(
+    userId: string,
+    password: string
+  ): Promise<{ deleted: true }> {
+    const passwordHash = await authRepository.findPasswordHashByUserId(userId);
+    if (!passwordHash) {
+      throw new AppError(
+        HTTP_STATUS.UNAUTHORIZED,
+        BACKEND_MESSAGES.common.unauthorized
+      );
+    }
+
+    const isValid = await verifyPassword(password, passwordHash);
+    if (!isValid) {
+      throw new AppError(
+        HTTP_STATUS.UNAUTHORIZED,
+        BACKEND_MESSAGES.auth.incorrectPassword
+      );
+    }
+
+    await authRepository.deleteUserById(userId);
+    return { deleted: true };
+  },
+
   async getCurrentSession() {
     return getSession();
   },

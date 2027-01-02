@@ -20,7 +20,7 @@ export const noteBlockController = {
       const blocks = await noteBlockService.listBlocks(session.userId, noteId);
       return NextResponse.json({ blocks });
     } catch (err) {
-      return handleControllerError(err, "List note blocks error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.noteBlocks.list);
     }
   },
 
@@ -53,7 +53,7 @@ export const noteBlockController = {
       );
       return NextResponse.json(result);
     } catch (err) {
-      return handleControllerError(err, "Upsert note block error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.noteBlocks.upsert);
     }
   },
 };

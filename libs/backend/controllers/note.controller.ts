@@ -27,7 +27,7 @@ export const noteController = {
       );
       return NextResponse.json({ notes });
     } catch (err) {
-      return handleControllerError(err, "List notes error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notes.list);
     }
   },
 
@@ -44,7 +44,7 @@ export const noteController = {
       const note = await noteService.getNoteById(session.userId, noteId);
       return NextResponse.json({ note });
     } catch (err) {
-      return handleControllerError(err, "Get note error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notes.get);
     }
   },
 
@@ -73,7 +73,7 @@ export const noteController = {
       const note = await noteService.createNote(session.userId, parsed.data);
       return NextResponse.json({ note }, { status: HTTP_STATUS.CREATED });
     } catch (err) {
-      return handleControllerError(err, "Create note error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notes.create);
     }
   },
 
@@ -106,7 +106,7 @@ export const noteController = {
       );
       return NextResponse.json({ note });
     } catch (err) {
-      return handleControllerError(err, "Update note error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notes.update);
     }
   },
 
@@ -123,7 +123,7 @@ export const noteController = {
       const result = await noteService.deleteNote(session.userId, noteId);
       return NextResponse.json(result);
     } catch (err) {
-      return handleControllerError(err, "Delete note error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notes.delete);
     }
   },
 };

@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { BACKEND_MESSAGES } from "@/libs/messages/backend";
 import { loginSchema, signupSchema } from "@/libs/validators/auth";
+import {
+  changePasswordSchema,
+  deleteAccountSchema,
+} from "@/libs/validators/preferences";
+import { getSession, SESSION_COOKIE_NAME } from "@/libs/session";
 import { handleControllerError } from "../errors";
 import type { SessionMetadata } from "../models/auth.model";
 import { authService } from "../services/auth.service";
-import { SESSION_COOKIE_NAME } from "@/libs/session";
 import { HTTP_STATUS } from "../utils";
 
 function extractSessionMetadata(req: Request): SessionMetadata {
@@ -38,7 +42,7 @@ export const authController = {
       );
       return NextResponse.json(result, { status: HTTP_STATUS.CREATED });
     } catch (err) {
-      return handleControllerError(err, "Signup error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.auth.signup);
     }
   },
 
@@ -62,7 +66,7 @@ export const authController = {
       );
       return NextResponse.json(result);
     } catch (err) {
-      return handleControllerError(err, "Login error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.auth.login);
     }
   },
 
@@ -71,7 +75,106 @@ export const authController = {
       const result = await authService.logout();
       return NextResponse.json(result);
     } catch (err) {
-      return handleControllerError(err, "Logout error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.auth.logout);
+    }
+  },
+
+  async logoutAll() {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json(
+        { error: BACKEND_MESSAGES.common.unauthorized },
+        { status: HTTP_STATUS.UNAUTHORIZED }
+      );
+    }
+
+    try {
+      const result = await authService.logoutAll(session.userId);
+      const res = NextResponse.json(result);
+      res.cookies.delete(SESSION_COOKIE_NAME);
+      return res;
+    } catch (err) {
+      return handleControllerError(err, BACKEND_MESSAGES.errors.auth.logoutAll);
+    }
+  },
+
+  async getEncryptionKeys() {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json(
+        { error: BACKEND_MESSAGES.common.unauthorized },
+        { status: HTTP_STATUS.UNAUTHORIZED }
+      );
+    }
+
+    try {
+      const encryption = await authService.getEncryptionKeys(session.userId);
+      return NextResponse.json({ encryption });
+    } catch (err) {
+      return handleControllerError(err, BACKEND_MESSAGES.errors.auth.getEncryptionKeys);
+    }
+  },
+
+  async changePassword(req: Request) {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json(
+        { error: BACKEND_MESSAGES.common.unauthorized },
+        { status: HTTP_STATUS.UNAUTHORIZED }
+      );
+    }
+
+    try {
+      const body = await req.json();
+      const parsed = changePasswordSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          {
+            error: BACKEND_MESSAGES.common.validationFailed,
+            details: parsed.error.flatten(),
+          },
+          { status: HTTP_STATUS.BAD_REQUEST }
+        );
+      }
+
+      const result = await authService.changePassword(
+        session.userId,
+        parsed.data
+      );
+      return NextResponse.json(result);
+    } catch (err) {
+      return handleControllerError(err, BACKEND_MESSAGES.errors.auth.changePassword);
+    }
+  },
+
+  async deleteAccount(req: Request) {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json(
+        { error: BACKEND_MESSAGES.common.unauthorized },
+        { status: HTTP_STATUS.UNAUTHORIZED }
+      );
+    }
+
+    try {
+      const body = await req.json();
+      const parsed = deleteAccountSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: BACKEND_MESSAGES.common.validationFailed },
+          { status: HTTP_STATUS.BAD_REQUEST }
+        );
+      }
+
+      const result = await authService.deleteAccount(
+        session.userId,
+        parsed.data.password
+      );
+      const res = NextResponse.json(result);
+      res.cookies.delete(SESSION_COOKIE_NAME);
+      return res;
+    } catch (err) {
+      return handleControllerError(err, BACKEND_MESSAGES.errors.auth.deleteAccount);
     }
   },
 

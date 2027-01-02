@@ -1,6 +1,6 @@
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/libs/db";
-import { userEncryptionKeys, users } from "@/libs/schema";
+import { userEncryptionKeys, users, userSessions } from "@/libs/schema";
 import type { AuthUserDto } from "../models/auth.model";
 
 export const authRepository = {
@@ -78,5 +78,54 @@ export const authRepository = {
 
       return newUser;
     });
+  },
+
+  async findPasswordHashByUserId(userId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return row?.passwordHash ?? null;
+  },
+
+  async updatePasswordAndKeys(params: {
+    userId: string;
+    passwordHash: string;
+    kdfSalt: Buffer;
+    kdfParameters: {
+      memorySize: number;
+      iterations: number;
+      parallelism: number;
+    };
+    wrappedMasterKey: Buffer;
+    wrapNonce: Buffer;
+    now: Date;
+  }): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({ passwordHash: params.passwordHash, updatedAt: params.now })
+        .where(eq(users.id, params.userId));
+
+      await tx
+        .update(userEncryptionKeys)
+        .set({
+          kdfSalt: params.kdfSalt,
+          kdfParameters: params.kdfParameters,
+          wrappedMasterKey: params.wrappedMasterKey,
+          wrapNonce: params.wrapNonce,
+          updatedAt: params.now,
+        })
+        .where(eq(userEncryptionKeys.userId, params.userId));
+    });
+  },
+
+  async deleteUserById(userId: string): Promise<void> {
+    await db.delete(users).where(eq(users.id, userId));
+  },
+
+  async deleteAllSessionsByUserId(userId: string): Promise<void> {
+    await db.delete(userSessions).where(eq(userSessions.userId, userId));
   },
 };

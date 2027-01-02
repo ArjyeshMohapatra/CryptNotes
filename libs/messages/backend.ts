@@ -40,4 +40,38 @@ export const BACKEND_MESSAGES = {
     contentPairRequired:
       "contentCiphertext and contentNonce must be updated together",
   },
+  errors: {
+    auth: {
+      signup: "Signup error",
+      login: "Login error",
+      logout: "Logout error",
+      logoutAll: "Logout all devices error",
+      getEncryptionKeys: "Get encryption keys error",
+      changePassword: "Change password error",
+      deleteAccount: "Delete account error",
+    },
+    notebooks: {
+      list: "List notebooks error",
+      create: "Create notebook error",
+      update: "Update notebook error",
+      delete: "Delete notebook error",
+    },
+    notes: {
+      list: "List notes error",
+      get: "Get note error",
+      create: "Create note error",
+      update: "Update note error",
+      delete: "Delete note error",
+    },
+    noteBlocks: {
+      list: "List note blocks error",
+      upsert: "Upsert note block error",
+    },
+    preferences: {
+      get: "Get preferences error",
+      update: "Update preferences error",
+      verifyLock: "Verify lock error",
+      resetAppLock: "Reset app lock error",
+    },
+  },
 } as const;

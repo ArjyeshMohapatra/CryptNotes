@@ -28,7 +28,7 @@ export const notebookController = {
       );
       return NextResponse.json({ notebooks });
     } catch (err) {
-      return handleControllerError(err, "List notebooks error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notebooks.list);
     }
   },
 
@@ -60,7 +60,7 @@ export const notebookController = {
       );
       return NextResponse.json({ notebook }, { status: HTTP_STATUS.CREATED });
     } catch (err) {
-      return handleControllerError(err, "Create notebook error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notebooks.create);
     }
   },
 
@@ -93,7 +93,7 @@ export const notebookController = {
       );
       return NextResponse.json({ notebook });
     } catch (err) {
-      return handleControllerError(err, "Update notebook error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notebooks.update);
     }
   },
 
@@ -120,7 +120,7 @@ export const notebookController = {
       );
       return NextResponse.json(result);
     } catch (err) {
-      return handleControllerError(err, "Delete notebook error");
+      return handleControllerError(err, BACKEND_MESSAGES.errors.notebooks.delete);
     }
   },
 };
