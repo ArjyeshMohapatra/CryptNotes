@@ -213,11 +213,11 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
   }
 
   return (
-    <NodeViewWrapper className="cryptnotes-code-block relative my-3 overflow-visible rounded-lg border border-white/10 bg-surface-sunken">
+    <NodeViewWrapper className="cryptnotes-code-block relative my-3 overflow-visible rounded-2xl border border-white/10 bg-surface-sunken">
       {/* Minimal-height header (non-editable) */}
       <div
         contentEditable={false}
-        className="flex min-h-[30px] select-none items-center justify-end gap-2 rounded-t-lg border-b border-white/10 bg-surface-deep px-2 py-1 text-[11px] text-subtle"
+        className="flex min-h-[34px] select-none items-center justify-end gap-2 rounded-t-2xl border-b border-border bg-card px-3 py-1 text-[11px] text-subtle"
       >
         {isActive && (
           <>
@@ -231,9 +231,9 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
           onClick={() => setWrapLines((prev) => !prev)}
           title={wrapLines ? "Disable line wrap" : "Enable line wrap"}
           aria-pressed={wrapLines}
-          className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition md:hidden cursor-pointer ${
+          className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition md:hidden cursor-pointer ${
             wrapLines
-              ? "bg-white/10 text-accent"
+              ? "bg-accent/20 text-accent"
               : "text-text-soft hover:bg-white/10 hover:text-white"
           }`}
         >
@@ -248,15 +248,15 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
               setLangQuery("");
             }}
             title="Select language"
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-text-soft transition hover:bg-white/10 hover:text-white cursor-pointer"
+            className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-text-soft transition hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <span className="max-w-[110px] truncate">{selectedLangLabel}</span>
             <ChevronDown className="h-3 w-3 shrink-0 text-faint" />
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-full z-40 mt-1.5 w-48 overflow-hidden rounded-lg border border-white/10 bg-sidebar shadow-xl shadow-black/45">
-              <div className="flex items-center gap-1.5 border-b border-white/10 bg-surface-deep px-2 py-1.5">
+            <div className="absolute right-0 top-full z-40 mt-1.5 w-48 overflow-hidden rounded-2xl border border-white/10 bg-surface-elevated shadow-xl shadow-black/45">
+              <div className="flex items-center gap-1.5 border-b border-white/8 bg-surface-deep px-3 py-2">
                 <Search className="h-3 w-3 shrink-0 text-faint" />
                 <input
                   ref={searchInputRef}
@@ -268,7 +268,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
                 />
               </div>
 
-              <div className="cryptnotes-scroll-y max-h-52 overflow-y-auto p-1">
+              <div className="cryptnotes-scroll-y max-h-52 overflow-y-auto p-1.5 space-y-0.5">
                 {filteredLanguages.length === 0 ? (
                   <div className="px-2 py-2 text-center text-[11px] text-faint">
                     No matches
@@ -286,10 +286,10 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
                           });
                           setMenuOpen(false);
                         }}
-                        className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] transition cursor-pointer ${
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[11px] transition cursor-pointer ${
                           isActive
-                            ? "bg-hover-active font-medium text-white"
-                            : "text-text-soft hover:bg-white/5 hover:text-white"
+                            ? "bg-accent/15 font-medium text-foreground"
+                            : "text-text-soft hover:bg-hover-active hover:text-foreground"
                         }`}
                       >
                         <span className="truncate">{lang.label}</span>
@@ -310,9 +310,9 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
           onClick={handleCopy}
           title={copied ? "Copied" : "Copy code"}
           aria-label={copied ? "Copied" : "Copy code"}
-          className={`flex h-6 w-6 items-center justify-center rounded transition cursor-pointer ${
+          className={`flex h-6 w-6 items-center justify-center rounded-full transition cursor-pointer ${
             copied
-              ? "text-emerald-300"
+              ? "bg-emerald-500/15 text-emerald-300"
               : "text-subtle hover:bg-white/10 hover:text-white"
           }`}
         >
@@ -326,7 +326,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps
 
       {/* Editable code area */}
       <pre
-        className={`cryptnotes-scroll-x !m-0 overflow-x-auto !rounded-none !rounded-b-lg !border-0 !bg-transparent !px-4 !py-3 ${
+        className={`cryptnotes-scroll-x !m-0 overflow-x-auto !rounded-none !rounded-b-2xl !border-0 !bg-transparent !px-4 !py-3 ${
           wrapLines
             ? "!whitespace-pre-wrap break-words md:!whitespace-pre md:break-normal"
             : "!whitespace-pre [overflow-wrap:normal] [word-break:normal]"

@@ -216,7 +216,7 @@ export function TableFloatingControls({
         <div
           ref={menuRef}
           style={{ top: menuPos.top, left: menuPos.left }}
-          className="fixed z-50 w-52 overflow-hidden rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
+          className="fixed z-50 w-52 overflow-hidden rounded-2xl border border-white/10 bg-surface-elevated p-1.5 text-xs text-text-soft shadow-2xl shadow-black/50"
         >
           <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent">
             {openMenu === "col" ? "Column actions" : "Row actions"}

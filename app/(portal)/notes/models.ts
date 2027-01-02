@@ -56,6 +56,8 @@ export type DecryptedNote = {
   updatedAt: string;
 };
 
+export type ThemeMode = "system" | "dark" | "light";
+
 export type UserPreferencesDto = {
   appLockEnabled: boolean;
   hasAppLockPassword: boolean;
@@ -63,6 +65,7 @@ export type UserPreferencesDto = {
   noteLockMode: "shared" | "per_note";
   hasSharedNoteLockPassword: boolean;
   openTabIds: string[];
+  theme: ThemeMode;
 };
 
 export type NavView = "all" | "notebooks" | "favorites" | "bin";

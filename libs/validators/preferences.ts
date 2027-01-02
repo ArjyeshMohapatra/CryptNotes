@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const noteLockModeSchema = z.enum(["shared", "per_note"]);
 
+export const themeModeSchema = z.enum(["system", "dark", "light"]);
+
 export const updatePreferencesSchema = z.object({
   appLockEnabled: z.boolean().optional(),
   appLockPassword: z.string().min(6).max(200).optional(),
@@ -10,6 +12,7 @@ export const updatePreferencesSchema = z.object({
   noteLockMode: noteLockModeSchema.optional(),
   sharedNoteLockPassword: z.string().min(6).max(200).optional(),
   openTabIds: z.array(z.string().uuid()).max(100).optional(),
+  theme: themeModeSchema.optional(),
 });
 
 export const verifyLockPasswordSchema = z.object({

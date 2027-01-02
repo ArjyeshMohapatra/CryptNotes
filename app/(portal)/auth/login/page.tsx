@@ -72,7 +72,7 @@ export default function LoginPage() {
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-red-400/30 bg-red-500/15 px-3.5 py-2.5 text-sm text-red-200"
+            className="flex items-start gap-2.5 rounded-2xl border border-red-400/25 bg-red-500/15 px-4 py-3 text-sm text-red-200"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
@@ -94,7 +94,7 @@ export default function LoginPage() {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
-            className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+            className="w-full rounded-2xl border border-white/10 bg-input px-4 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
 
@@ -113,7 +113,7 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+            className="w-full rounded-2xl border border-white/10 bg-input px-4 py-2.5 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
 
@@ -134,13 +134,13 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className="w-full rounded-lg border border-white/10 bg-input px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+              className="w-full rounded-2xl border border-white/10 bg-input px-4 py-2.5 pr-11 text-sm text-white placeholder:text-dim outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? PORTAL_MESSAGES.common.hidePassword : PORTAL_MESSAGES.common.showPassword}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-subtle transition hover:text-white cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-subtle transition hover:bg-white/10 hover:text-white cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" />
@@ -154,7 +154,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-btn-light px-4 py-2.5 text-sm font-medium text-btn-ink shadow-sm transition hover:bg-white active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
+          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-btn-ink shadow-sm transition hover:bg-accent-hover active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
         >
           {loading ? (
             <>

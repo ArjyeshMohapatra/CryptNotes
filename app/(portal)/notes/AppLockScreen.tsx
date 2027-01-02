@@ -69,10 +69,10 @@ export function AppLockScreen({
 
   return (
     <main className="fixed inset-0 z-[100] flex items-center justify-center bg-bg p-6 text-foreground">
-      <div className="w-full max-w-sm space-y-5 rounded-2xl border border-white/10 bg-card p-7 shadow-2xl shadow-black/45">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full border border-accent/40 bg-surface-deep text-accent">
-            <Lock className="h-5 w-5" />
+      <div className="w-full max-w-sm space-y-5 rounded-[28px] border border-white/10 bg-surface-elevated p-7 shadow-2xl shadow-black/50">
+        <div className="flex flex-col items-center gap-2.5 text-center">
+          <div className="flex h-13 w-13 items-center justify-center rounded-2xl border border-accent/35 bg-accent/15 text-accent">
+            <Lock className="h-6 w-6" />
           </div>
           <h1 className="text-lg font-semibold text-white">
             {PORTAL_MESSAGES.appLock.title}
@@ -97,7 +97,7 @@ export function AppLockScreen({
               }
               autoFocus
               required
-              className="w-full rounded-lg border border-white/10 bg-input px-3 py-2.5 pr-10 text-sm text-white placeholder:text-dim outline-none focus:border-accent"
+              className="w-full rounded-xl border border-white/10 bg-input px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-dim outline-none focus:border-accent"
             />
             <button
               type="button"
@@ -122,7 +122,7 @@ export function AppLockScreen({
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {useAccountPassword

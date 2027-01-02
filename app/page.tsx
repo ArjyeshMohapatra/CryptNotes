@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { AuthLoader } from "@/components/AuthLoader";
 import { useCrypto } from "@/libs/crypto-context";
 
 export default function Home() {
@@ -13,9 +14,5 @@ export default function Home() {
     router.replace(isUnlocked ? "/notes" : "/auth/login");
   }, [isRestoring, isUnlocked, router]);
 
-  return (
-    <main className="min-h-screen flex items-center justify-center p-6">
-      <p className="text-sm text-zinc-500">Loading CryptNotes...</p>
-    </main>
-  );
+  return <AuthLoader label="Loading CryptNotes..." />;
 }

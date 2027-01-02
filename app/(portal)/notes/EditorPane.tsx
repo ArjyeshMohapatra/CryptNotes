@@ -71,6 +71,7 @@ type EditorPaneProps = {
   onSoftDeleteNote: (note: DecryptedNote) => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  isMobileClosing?: boolean;
 };
 
 export function EditorPane({
@@ -105,6 +106,7 @@ export function EditorPane({
   onSoftDeleteNote,
   isFullscreen,
   onToggleFullscreen,
+  isMobileClosing = false,
 }: EditorPaneProps) {
   const activeNoteIdRef = useRef<string | null>(selectedNote?.id ?? null);
   const canvasTitleRef = useRef(canvasTitle);
@@ -444,11 +446,13 @@ export function EditorPane({
   return (
     <main
       className={`${
-        selectedNote ? "flex" : "hidden md:flex"
+        selectedNote
+          ? `flex ${isMobileClosing ? "cn-page-out" : "cn-page-in"}`
+          : "hidden md:flex"
       } relative min-w-0 flex-1 flex-col bg-card`}
     >
       {/* Top Tab Bar on desktop, Bottom Action Bar on mobile */}
-      <header className="order-2 flex h-12 shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-rail px-3 pb-[env(safe-area-inset-bottom)] md:order-1 md:h-11 md:border-t-0 md:border-b md:px-2.5 md:pb-0">
+      <header className="order-2 flex h-14 shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-rail px-3 pb-[env(safe-area-inset-bottom)] md:order-1 md:h-12 md:border-t-0 md:border-b md:border-white/5 md:px-3 md:pb-0">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -456,10 +460,10 @@ export function EditorPane({
             disabled={creatingNote}
             title="New note"
             aria-label="New note"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-btn-ink transition hover:bg-accent-hover active:scale-95 disabled:opacity-60 md:flex cursor-pointer"
           >
             {creatingNote ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Plus className="h-4 w-4" strokeWidth={2.2} />
             )}
@@ -469,7 +473,7 @@ export function EditorPane({
             <span
               title={statusLabel}
               aria-label={statusLabel}
-              className={`inline-flex shrink-0 items-center justify-center rounded p-1 md:hidden ${
+              className={`inline-flex shrink-0 items-center justify-center rounded-full p-1 md:hidden ${
                 saveStatus === "error"
                   ? "text-red-300"
                   : saveStatus === "dirty"
@@ -496,7 +500,7 @@ export function EditorPane({
             onClick={onOpenMobileTabSwitcher}
             title="Open tabs"
             aria-label={`${openTabs.length} open tabs`}
-            className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-[5px] border-[1.5px] border-text-soft/75 px-1 text-[11px] font-semibold leading-none text-text-soft transition hover:border-white hover:text-white md:hidden cursor-pointer"
+            className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-text-soft/75 px-1 text-[11px] font-semibold leading-none text-text-soft transition hover:border-white hover:text-white md:hidden cursor-pointer"
           >
             {openTabs.length}
           </button>
@@ -511,7 +515,7 @@ export function EditorPane({
                 }
               }}
               onDrop={stopTabAutoScroll}
-              className="cryptnotes-scroll-x hidden min-w-0 flex-1 items-end gap-1 overflow-x-auto md:flex"
+              className="cryptnotes-scroll-x hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto md:flex"
             >
               {openTabs.map((tab) => {
                 const isActive = tab.id === selectedNote?.id;
@@ -554,11 +558,11 @@ export function EditorPane({
                       setDragOverTabId(null);
                       stopTabAutoScroll();
                     }}
-                    className={`group flex h-8 max-w-[200px] shrink-0 items-center gap-2 rounded-t-md border border-b-0 px-3 text-xs transition select-none cursor-grab active:cursor-grabbing ${
+                    className={`group flex h-8 max-w-[200px] shrink-0 items-center gap-2 rounded-full border px-3 text-xs transition select-none cursor-grab active:cursor-grabbing ${
                       isActive
-                        ? "border-white/10 bg-card text-btn-light"
-                        : "border-transparent bg-transparent text-subtle hover:bg-white/5 hover:text-white"
-                    } ${isDragOver ? "border-l-2 border-l-accent" : ""} ${
+                        ? "border-accent/40 bg-accent/15 text-foreground"
+                        : "border-border-muted bg-bg text-subtle hover:bg-hover-active hover:text-foreground"
+                    } ${isDragOver ? "ring-2 ring-accent" : ""} ${
                       dragTabId === tab.id ? "opacity-50" : ""
                     }`}
                   >
@@ -581,7 +585,7 @@ export function EditorPane({
                         onCloseTab(tab.id);
                       }}
                       aria-label={`Close ${tab.title}`}
-                      className="shrink-0 text-faint hover:text-white cursor-pointer"
+                      className="shrink-0 rounded-full p-0.5 text-faint hover:bg-white/10 hover:text-white cursor-pointer"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -602,7 +606,7 @@ export function EditorPane({
                   disabled={!historyState.canUndo}
                   title="Undo (Ctrl+Z)"
                   aria-label="Undo"
-                  className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+                  className="rounded-full p-1.5 text-subtle transition hover:bg-white/10 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
                 >
                   <Undo2 className="h-3.5 w-3.5" />
                 </button>
@@ -612,7 +616,7 @@ export function EditorPane({
                   disabled={!historyState.canRedo}
                   title="Redo (Ctrl+Y)"
                   aria-label="Redo"
-                  className="rounded p-1.5 text-subtle transition hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
+                  className="rounded-full p-1.5 text-subtle transition hover:bg-white/10 hover:text-white disabled:opacity-35 disabled:cursor-default cursor-pointer"
                 >
                   <Redo2 className="h-3.5 w-3.5" />
                 </button>
@@ -626,10 +630,10 @@ export function EditorPane({
                       : "Save (Ctrl+S)"
                   }
                   aria-label="Save note"
-                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                  className={`rounded-full p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                     saveStatus === "dirty"
-                      ? "bg-white/10 text-amber-300"
-                      : "text-subtle hover:bg-white/5 hover:text-white"
+                      ? "bg-amber-400/20 text-amber-300"
+                      : "text-subtle hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <Save className="h-3.5 w-3.5" />
@@ -640,10 +644,10 @@ export function EditorPane({
                   title="Search in note (Ctrl+F)"
                   aria-label="Search in note"
                   aria-pressed={searchOpen}
-                  className={`rounded p-1.5 transition cursor-pointer ${
+                  className={`rounded-full p-1.5 transition cursor-pointer ${
                     searchOpen
-                      ? "bg-white/10 text-accent"
-                      : "text-subtle hover:bg-white/5 hover:text-white"
+                      ? "bg-accent/20 text-accent"
+                      : "text-subtle hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <Search className="h-3.5 w-3.5" />
@@ -663,10 +667,10 @@ export function EditorPane({
                         ? PORTAL_MESSAGES.noteLock.removeLock
                         : PORTAL_MESSAGES.noteLock.lockNote
                     }
-                    className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    className={`rounded-full p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                       selectedNote.isLocked
                         ? "bg-accent/20 text-accent hover:bg-accent/30"
-                        : "text-subtle hover:bg-white/5 hover:text-white"
+                        : "text-subtle hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     {selectedNote.isLocked ? (
@@ -696,10 +700,10 @@ export function EditorPane({
                   }
                   aria-label={PORTAL_MESSAGES.common.readOnly}
                   aria-pressed={selectedNote.isReadonly}
-                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                  className={`rounded-full p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                     selectedNote.isReadonly
                       ? "bg-accent/20 text-accent"
-                      : "text-subtle hover:bg-white/5 hover:text-white"
+                      : "text-subtle hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <FilePenLine className="h-3.5 w-3.5" />
@@ -719,10 +723,10 @@ export function EditorPane({
                         ? PORTAL_MESSAGES.common.unpin
                         : PORTAL_MESSAGES.common.pin
                   }
-                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                  className={`rounded-full p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                     selectedNote.isPinned
-                      ? "bg-white/10 text-accent"
-                      : "text-subtle hover:bg-white/5 hover:text-white"
+                      ? "bg-accent/20 text-accent"
+                      : "text-subtle hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <Pin className="h-3.5 w-3.5" />
@@ -742,10 +746,10 @@ export function EditorPane({
                         ? PORTAL_MESSAGES.common.unfavorite
                         : PORTAL_MESSAGES.common.favorite
                   }
-                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                  className={`rounded-full p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                     selectedNote.isFavorite
-                      ? "bg-white/10 text-accent"
-                      : "text-subtle hover:bg-white/5 hover:text-white"
+                      ? "bg-accent/20 text-accent"
+                      : "text-subtle hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <Star
@@ -758,7 +762,7 @@ export function EditorPane({
                   type="button"
                   onClick={() => onSoftDeleteNote(selectedNote)}
                   title={PORTAL_MESSAGES.common.delete}
-                  className="rounded p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                  className="rounded-full p-1.5 text-subtle transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -772,7 +776,7 @@ export function EditorPane({
       {error && (
         <div
           role="alert"
-          className="mx-6 mt-3 flex items-center justify-between gap-2 rounded-md border border-red-400/30 bg-red-500/15 px-3 py-2 text-xs text-red-200"
+          className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-2xl border border-red-400/25 bg-red-500/15 px-4 py-2.5 text-xs text-red-200 md:mx-6"
         >
           <span className="flex items-center gap-2">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -781,7 +785,7 @@ export function EditorPane({
           <button
             type="button"
             onClick={onDismissError}
-            className="text-red-200/80 hover:text-white cursor-pointer"
+            className="rounded-full p-0.5 text-red-200/80 hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -793,8 +797,8 @@ export function EditorPane({
         {selectedNote ? (
           isSelectedNoteLocked ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-accent/40 bg-surface-deep text-accent">
-                <Lock className="h-5 w-5" />
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-accent/35 bg-accent/15 text-accent">
+                <Lock className="h-6 w-6" />
               </div>
               <div className="space-y-1">
                 <h2 className="text-base font-semibold text-white">
@@ -807,7 +811,7 @@ export function EditorPane({
               <button
                 type="button"
                 onClick={onUnlockSelectedNote}
-                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover cursor-pointer"
+                className="rounded-full bg-accent px-5 py-2 text-xs font-semibold text-btn-ink transition hover:bg-accent-hover cursor-pointer"
               >
                 {PORTAL_MESSAGES.noteLock.unlockNote}
               </button>
@@ -870,7 +874,7 @@ export function EditorPane({
                   {/* Inline Notebook Assignment */}
                   <div className="flex shrink-0 items-center gap-2.5 text-xs text-subtle">
                     {selectedNote.isReadonly && (
-                      <span className="rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                      <span className="rounded-full border border-accent/30 bg-accent/15 px-2.5 py-0.5 text-[10px] font-medium text-accent">
                         Read-only
                       </span>
                     )}
@@ -884,9 +888,9 @@ export function EditorPane({
                         type="button"
                         onClick={() => setNotebookMenuOpen((prev) => !prev)}
                         title="Assign notebook"
-                        className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-rail px-2.5 py-1 text-xs text-text-soft transition hover:border-white/20 hover:bg-white/5 hover:text-white cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-surface-deep px-3 py-1.5 text-xs text-text-soft transition hover:border-accent/35 hover:bg-hover-active/60 hover:text-white cursor-pointer"
                       >
-                        <FolderInput className="h-3.5 w-3.5 shrink-0 text-subtle" />
+                        <FolderInput className="h-3.5 w-3.5 shrink-0 text-accent" />
                         <span className="max-w-[140px] truncate">
                           {notebooks.find((n) => n.id === selectedNote.notebookId)
                             ?.name ?? PORTAL_MESSAGES.notes.defaults.noNotebook}
@@ -897,9 +901,9 @@ export function EditorPane({
                       {notebookMenuOpen && (
                         <div
                           role="menu"
-                          className="absolute left-0 right-auto top-full z-40 mt-1.5 w-52 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-white/10 bg-sidebar shadow-xl shadow-black/45 sm:left-auto sm:right-0"
+                          className="absolute left-0 right-auto top-full z-40 mt-1.5 w-52 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-white/10 bg-surface-elevated p-1 shadow-xl shadow-black/45 sm:left-auto sm:right-0"
                         >
-                          <div className="cryptnotes-scroll-y max-h-56 overflow-y-auto p-1">
+                          <div className="cryptnotes-scroll-y max-h-56 overflow-y-auto space-y-0.5">
                             <button
                               type="button"
                               role="menuitem"
@@ -907,10 +911,10 @@ export function EditorPane({
                                 onMoveNote(selectedNote.id, null);
                                 setNotebookMenuOpen(false);
                               }}
-                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition cursor-pointer ${
                                 !selectedNote.notebookId
-                                  ? "bg-hover-active font-medium text-white"
-                                  : "text-text-soft hover:bg-white/5 hover:text-white"
+                                  ? "bg-accent/15 font-medium text-foreground"
+                                  : "text-text-soft hover:bg-hover-active hover:text-foreground"
                               }`}
                             >
                               <span className="truncate">
@@ -932,10 +936,10 @@ export function EditorPane({
                                     onMoveNote(selectedNote.id, nb.id);
                                     setNotebookMenuOpen(false);
                                   }}
-                                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition cursor-pointer ${
                                     isActive
-                                      ? "bg-hover-active font-medium text-white"
-                                      : "text-text-soft hover:bg-white/5 hover:text-white"
+                                      ? "bg-accent/15 font-medium text-foreground"
+                                      : "text-text-soft hover:bg-hover-active hover:text-foreground"
                                   }`}
                                 >
                                   <span className="truncate">{nb.name}</span>
@@ -963,9 +967,9 @@ export function EditorPane({
               type="button"
               onClick={onCreateNote}
               disabled={creatingNote}
-              className="inline-flex items-center gap-2 rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-xs font-semibold text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" strokeWidth={2.2} />
               {PORTAL_MESSAGES.notes.empty.newNote}
             </button>
           </div>
@@ -979,14 +983,14 @@ export function EditorPane({
           onClick={onCloseNote}
           title="Back to notes"
           aria-label="Back to notes"
-          className="absolute bottom-[104px] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white md:hidden cursor-pointer"
+          className="absolute bottom-[104px] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-rail/95 text-text-soft shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-hover-active hover:text-white active:scale-95 md:hidden cursor-pointer"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
       )}
 
       {/* Bottom Status Bar (desktop only) */}
-      <footer className="order-3 hidden h-7 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint md:flex">
+      <footer className="order-3 hidden h-7 z-100 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-3 text-[11px] text-faint md:flex">
         <div className="flex items-center gap-1.5">
           {selectedNote && statusLabel && (
             <span

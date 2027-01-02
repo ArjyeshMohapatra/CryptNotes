@@ -44,6 +44,10 @@ export function SettingsModal({
   onAccountDeleted,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>("profile");
+  const [tabDirection, setTabDirection] = useState<"forward" | "backward">(
+    "forward"
+  );
+  const [isClosing, setIsClosing] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     text: string;
@@ -72,7 +76,26 @@ export function SettingsModal({
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
 
-  if (!open) return null;
+  if (!open && !isClosing) return null;
+
+  function handleAnimatedClose() {
+    if (isClosing) return;
+    setIsClosing(true);
+    window.setTimeout(() => {
+      setIsClosing(false);
+      onClose();
+    }, 220);
+  }
+
+  function handleSwitchTab(nextTab: SettingsTab) {
+    if (nextTab === tab) return;
+    const order: SettingsTab[] = ["profile", "authentication", "privacy"];
+    setTabDirection(
+      order.indexOf(nextTab) >= order.indexOf(tab) ? "forward" : "backward"
+    );
+    setTab(nextTab);
+    setFeedback(null);
+  }
 
   function openModal(kind: NonNullable<typeof modalKind>) {
     setModalPwd1("");
@@ -381,24 +404,28 @@ export function SettingsModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] md:p-4"
-        onClick={onClose}
+        className={`fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] md:p-4 ${
+          isClosing ? "cn-backdrop-out" : "cn-backdrop-in"
+        }`}
+        onClick={handleAnimatedClose}
       >
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Settings"
           onClick={(e) => e.stopPropagation()}
-          className="flex h-full w-full flex-col overflow-hidden bg-card text-foreground shadow-2xl shadow-black/50 md:h-auto md:max-h-[85vh] md:max-w-2xl md:rounded-2xl md:border md:border-white/10"
+          className={`flex h-full w-full flex-col overflow-hidden bg-card text-foreground shadow-2xl shadow-black/50 md:h-auto md:max-h-[85vh] md:max-w-2xl md:rounded-[28px] md:border md:border-white/10 ${
+            isClosing ? "cn-settings-out" : "cn-settings-in"
+          }`}
         >
           {/* Header */}
-          <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-rail px-4 py-3 md:px-6">
+          <div className="flex shrink-0 items-center justify-between bg-rail/90 px-4 py-3.5 md:px-6">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleAnimatedClose}
                 aria-label="Back to notes"
-                className="rounded-md p-1 text-subtle hover:bg-white/10 hover:text-white md:hidden cursor-pointer"
+                className="rounded-full p-1.5 text-subtle hover:bg-white/10 hover:text-white md:hidden cursor-pointer"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
@@ -409,30 +436,27 @@ export function SettingsModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleAnimatedClose}
               aria-label="Close settings"
-              className="hidden rounded-md p-1 text-subtle hover:bg-white/10 hover:text-white md:flex cursor-pointer"
+              className="hidden rounded-full p-1.5 text-subtle hover:bg-white/10 hover:text-white md:flex cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           {/* Horizontal top tab bar */}
-          <div className="flex shrink-0 gap-1 border-b border-white/10 bg-surface-deep px-4 py-2 md:px-6">
+          <div className="flex shrink-0 gap-1.5 bg-surface-deep/90 px-4 py-2.5 md:px-6">
             {tabs.map(({ id, label, icon: Icon }) => {
               const active = tab === id;
               return (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => {
-                    setTab(id);
-                    setFeedback(null);
-                  }}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  onClick={() => handleSwitchTab(id)}
+                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                     active
-                      ? "bg-hover-active text-white"
-                      : "text-subtle hover:bg-white/5 hover:text-white"
+                      ? "bg-accent/15 text-foreground ring-1 ring-inset ring-accent/35"
+                      : "text-subtle hover:bg-hover-active hover:text-foreground"
                   }`}
                 >
                   <Icon className={`h-3.5 w-3.5 ${active ? "text-accent" : ""}`} />
@@ -443,13 +467,19 @@ export function SettingsModal({
           </div>
 
           {/* Content area */}
-          <div className="cryptnotes-scroll-y min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+          <div className="cryptnotes-scroll-y min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6">
+            <div
+              key={tab}
+              className={
+                tabDirection === "forward" ? "cn-tab-forward" : "cn-tab-backward"
+              }
+            >
             {feedback && (
               <div
-                className={`mb-4 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                className={`mb-4 flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs ${
                   feedback.kind === "success"
-                    ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
-                    : "border-red-400/30 bg-red-500/15 text-red-200"
+                    ? "border-emerald-400/25 bg-emerald-500/15 text-emerald-200"
+                    : "border-red-400/25 bg-red-500/15 text-red-200"
                 }`}
               >
                 {feedback.kind === "success" && <Check className="h-3.5 w-3.5" />}
@@ -458,14 +488,14 @@ export function SettingsModal({
             )}
 
             {tab === "profile" && (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {/* Identity card */}
-                <div className="flex items-center gap-4 rounded-xl border border-white/10 bg-surface-deep p-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-accent/40 bg-bg text-lg font-semibold uppercase text-white">
+                <div className="flex items-center gap-4 rounded-2xl border border-border-muted bg-surface-deep/60 p-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-accent/40 bg-accent/15 text-lg font-semibold uppercase text-accent">
                     {user.username.charAt(0)}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-white">
+                    <p className="truncate text-sm font-semibold text-foreground">
                       {user.username}
                     </p>
                     <p className="truncate text-xs text-faint">{user.email}</p>
@@ -473,9 +503,9 @@ export function SettingsModal({
                 </div>
 
                 {/* Email row */}
-                <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-surface-elevated p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-2xl border border-border-muted bg-bg p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 text-sm font-medium text-white">
+                    <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                       <Mail className="h-4 w-4 text-accent" />
                       <span>{PORTAL_MESSAGES.settings.profile.emailTitle}</span>
                     </div>
@@ -486,20 +516,20 @@ export function SettingsModal({
                   <button
                     type="button"
                     disabled
-                    className="shrink-0 rounded-lg border border-white/10 bg-rail px-3 py-1.5 text-xs font-medium text-dim cursor-not-allowed"
+                    className="shrink-0 rounded-full border border-border bg-rail px-3.5 py-1.5 text-xs font-medium text-dim cursor-not-allowed"
                   >
                     {PORTAL_MESSAGES.settings.profile.comingSoon}
                   </button>
                 </div>
 
                 {/* Sessions */}
-                <div className="space-y-3 rounded-xl border border-white/10 bg-surface-elevated p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                <div className="space-y-3 rounded-2xl border border-border-muted bg-bg p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-accent">
                     {PORTAL_MESSAGES.settings.profile.sessionsTitle}
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm font-medium text-white">
+                      <p className="text-sm font-medium text-foreground">
                         {PORTAL_MESSAGES.settings.profile.signOutDeviceTitle}
                       </p>
                       <p className="text-xs text-muted">
@@ -509,16 +539,16 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={onLogout}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-rail px-3 py-1.5 text-xs font-medium text-text-soft hover:bg-white/10 hover:text-white cursor-pointer"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-rail px-4 py-1.5 text-xs font-medium text-text-soft hover:bg-hover-active hover:text-foreground cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" />
                       {PORTAL_MESSAGES.notes.nav.logout}
                     </button>
                   </div>
 
-                  <div className="border-t border-white/10 pt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="border-t border-border-muted pt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm font-medium text-white">
+                      <p className="text-sm font-medium text-foreground">
                         {PORTAL_MESSAGES.settings.profile.signOutAllTitle}
                       </p>
                       <p className="text-xs text-muted">
@@ -528,7 +558,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => openModal("logout-all")}
-                      className="shrink-0 rounded-lg border border-red-400/30 bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25 cursor-pointer"
+                      className="shrink-0 rounded-full border border-red-400/25 bg-red-500/15 px-4 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25 cursor-pointer"
                     >
                       {PORTAL_MESSAGES.settings.profile.logoutAllButton}
                     </button>
@@ -536,7 +566,7 @@ export function SettingsModal({
                 </div>
 
                 {/* Delete account */}
-                <div className="flex flex-col gap-3 rounded-xl border border-red-400/25 bg-red-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-2xl border border-red-400/20 bg-red-500/8 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 text-sm font-medium text-red-200">
                       <Trash2 className="h-4 w-4" />
@@ -549,7 +579,7 @@ export function SettingsModal({
                   <button
                     type="button"
                     onClick={() => openModal("delete-account")}
-                    className="shrink-0 rounded-lg bg-red-500/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500 cursor-pointer"
+                    className="shrink-0 rounded-full bg-red-500/90 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500 cursor-pointer"
                   >
                     {PORTAL_MESSAGES.settings.profile.deleteAccountButton}
                   </button>
@@ -560,7 +590,7 @@ export function SettingsModal({
             {tab === "authentication" && (
               <form
                 onSubmit={handleChangePassword}
-                className="space-y-4 rounded-xl border border-white/10 bg-surface-elevated p-4"
+                className="space-y-4 rounded-2xl border border-border-muted bg-bg p-5"
               >
                 <div className="space-y-0.5">
                   <h3 className="text-sm font-medium text-white">
@@ -581,12 +611,12 @@ export function SettingsModal({
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       required
-                      className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 pr-9 text-xs text-white outline-none focus:border-accent"
+                      className="w-full rounded-xl border border-white/10 bg-input px-3.5 py-2.5 pr-10 text-xs text-white outline-none focus:border-accent"
                     />
                     <button
                       type="button"
                       onClick={() => setShowCurrentPwd((p) => !p)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-white cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-faint hover:text-white cursor-pointer"
                     >
                       {showCurrentPwd ? (
                         <EyeOff className="h-3.5 w-3.5" />
@@ -608,12 +638,12 @@ export function SettingsModal({
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
                       minLength={6}
-                      className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 pr-9 text-xs text-white outline-none focus:border-accent"
+                      className="w-full rounded-xl border border-white/10 bg-input px-3.5 py-2.5 pr-10 text-xs text-white outline-none focus:border-accent"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPwd((p) => !p)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-white cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-faint hover:text-white cursor-pointer"
                     >
                       {showNewPwd ? (
                         <EyeOff className="h-3.5 w-3.5" />
@@ -634,7 +664,7 @@ export function SettingsModal({
                     onChange={(e) => setConfirmNewPassword(e.target.value)}
                     required
                     minLength={6}
-                    className="w-full rounded-lg border border-white/10 bg-input px-3 py-2 text-xs text-white outline-none focus:border-accent"
+                    className="w-full rounded-xl border border-white/10 bg-input px-3.5 py-2.5 text-xs text-white outline-none focus:border-accent"
                   />
                 </label>
 
@@ -642,7 +672,7 @@ export function SettingsModal({
                   <button
                     type="submit"
                     disabled={changingPassword}
-                    className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+                    className="rounded-full bg-accent px-5 py-2 text-xs font-semibold text-btn-ink transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
                   >
                     {changingPassword
                       ? PORTAL_MESSAGES.settings.authentication.updatingButton
@@ -653,12 +683,12 @@ export function SettingsModal({
             )}
 
             {tab === "privacy" && (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {/* App Lock */}
-                <div className="rounded-xl border border-white/10 bg-surface-elevated p-4">
+                <div className="rounded-2xl border border-border-muted bg-bg p-4">
                   <div className="flex items-center justify-between gap-4">
                     <div className="space-y-0.5">
-                      <div className="flex items-center gap-2 text-sm font-medium text-white">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                         <Lock className="h-4 w-4 text-accent" />
                         <span>{PORTAL_MESSAGES.settings.privacy.appLockTitle}</span>
                       </div>
@@ -678,14 +708,16 @@ export function SettingsModal({
                             : "enable-app-lock"
                         )
                       }
-                      className={`relative h-6 w-11 shrink-0 rounded-full transition cursor-pointer ${
-                        preferences.appLockEnabled ? "bg-accent" : "bg-rail border border-white/15"
+                      className={`relative h-7 w-12 shrink-0 rounded-full border transition cursor-pointer ${
+                        preferences.appLockEnabled
+                          ? "border-accent bg-accent"
+                          : "border-border bg-surface-deep"
                       }`}
                     >
                       <span
-                        className={`block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform ${
+                        className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${
                           preferences.appLockEnabled
-                            ? "translate-x-5.5"
+                            ? "translate-x-6"
                             : "translate-x-0.5"
                         }`}
                       />
@@ -694,10 +726,10 @@ export function SettingsModal({
                 </div>
 
                 {/* Note Lock */}
-                <div className="space-y-3 rounded-xl border border-white/10 bg-surface-elevated p-4">
+                <div className="space-y-3 rounded-2xl border border-border-muted bg-bg p-4">
                   <div className="flex items-center justify-between gap-4">
                     <div className="space-y-0.5">
-                      <div className="flex items-center gap-2 text-sm font-medium text-white">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                         <Shield className="h-4 w-4 text-accent" />
                         <span>{PORTAL_MESSAGES.settings.privacy.noteLockTitle}</span>
                       </div>
@@ -711,14 +743,16 @@ export function SettingsModal({
                       role="switch"
                       aria-checked={preferences.noteLockEnabled}
                       onClick={handleToggleNoteLock}
-                      className={`relative h-6 w-11 shrink-0 rounded-full transition cursor-pointer ${
-                        preferences.noteLockEnabled ? "bg-accent" : "bg-rail border border-white/15"
+                      className={`relative h-7 w-12 shrink-0 rounded-full border transition cursor-pointer ${
+                        preferences.noteLockEnabled
+                          ? "border-accent bg-accent"
+                          : "border-border bg-surface-deep"
                       }`}
                     >
                       <span
-                        className={`block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform ${
+                        className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${
                           preferences.noteLockEnabled
-                            ? "translate-x-5.5"
+                            ? "translate-x-6"
                             : "translate-x-0.5"
                         }`}
                       />
@@ -726,7 +760,7 @@ export function SettingsModal({
                   </div>
 
                   {preferences.noteLockEnabled && (
-                    <div className="space-y-2.5 border-t border-white/10 pt-3">
+                    <div className="space-y-2.5 border-t border-white/8 pt-3">
                       <p className="text-[11px] font-medium text-subtle">
                         {PORTAL_MESSAGES.settings.privacy.passwordModeLabel}
                       </p>
@@ -734,10 +768,10 @@ export function SettingsModal({
                         <button
                           type="button"
                           onClick={() => handleChangeNoteLockMode("shared")}
-                          className={`rounded-lg border p-2.5 text-left text-xs transition cursor-pointer ${
+                          className={`rounded-2xl border p-3 text-left text-xs transition cursor-pointer ${
                             preferences.noteLockMode === "shared"
-                              ? "border-accent bg-accent/15 text-white"
-                              : "border-white/10 bg-rail text-text-soft hover:border-white/20"
+                              ? "border-accent/50 bg-accent/15 text-foreground"
+                              : "border-border-muted bg-rail text-text-soft hover:border-border"
                           }`}
                         >
                           <p className="font-medium">
@@ -751,10 +785,10 @@ export function SettingsModal({
                         <button
                           type="button"
                           onClick={() => handleChangeNoteLockMode("per_note")}
-                          className={`rounded-lg border p-2.5 text-left text-xs transition cursor-pointer ${
+                          className={`rounded-2xl border p-3 text-left text-xs transition cursor-pointer ${
                             preferences.noteLockMode === "per_note"
-                              ? "border-accent bg-accent/15 text-white"
-                              : "border-white/10 bg-rail text-text-soft hover:border-white/20"
+                              ? "border-accent/50 bg-accent/15 text-foreground"
+                              : "border-border-muted bg-rail text-text-soft hover:border-border"
                           }`}
                         >
                           <p className="font-medium">
@@ -770,7 +804,7 @@ export function SettingsModal({
                         <button
                           type="button"
                           onClick={() => openModal("set-shared-note-lock")}
-                          className="rounded-md border border-white/10 bg-rail px-3 py-1.5 text-xs text-text-soft hover:bg-white/10 hover:text-white cursor-pointer"
+                          className="rounded-full border border-white/10 bg-rail px-4 py-1.5 text-xs font-medium text-text-soft hover:bg-white/10 hover:text-white cursor-pointer"
                         >
                           {preferences.hasSharedNoteLockPassword
                             ? PORTAL_MESSAGES.settings.privacy.changeSharedPassword
@@ -782,6 +816,7 @@ export function SettingsModal({
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       </div>

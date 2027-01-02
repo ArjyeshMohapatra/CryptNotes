@@ -6,6 +6,7 @@ import type { JSONContent } from "@tiptap/react";
 import { Lock } from "lucide-react";
 import { AuthLoader } from "@/components/AuthLoader";
 import { useCrypto } from "@/libs/crypto-context";
+import { useTheme } from "@/libs/theme-context";
 import { decryptText, encryptText } from "@/libs/crypto-client";
 import {
   clearEncryptedDraftsForUser,
@@ -21,6 +22,7 @@ import type {
   DecryptedNotebook,
   NavView,
   SaveStatus,
+  ThemeMode,
   UserPreferencesDto,
 } from "./models";
 import {
@@ -164,6 +166,18 @@ export default function NotesPage() {
   // Settings, App Lock, Note Lock, and mobile tab switcher state
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileTabSwitcherOpen, setMobileTabSwitcherOpen] = useState(false);
+  const [isEditorClosing, setIsEditorClosing] = useState(false);
+  const [animateListBackIn, setAnimateListBackIn] = useState(false);
+  const editorCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mobileBackStateRef = useRef({
+    isMobileMenuOpen: false,
+    mobileTabSwitcherOpen: false,
+    settingsOpen: false,
+    selectedNoteId: null as string | null,
+    selectedNotebookId: null as string | null,
+    navView: "all" as NavView,
+  });
   const [tabPreviews, setTabPreviews] = useState<Record<string, string>>({});
   const tabsLoadedFromDbRef = useRef(false);
   const [preferences, setPreferences] = useState<UserPreferencesDto>({
@@ -173,7 +187,9 @@ export default function NotesPage() {
     noteLockMode: "shared",
     hasSharedNoteLockPassword: false,
     openTabIds: [],
+    theme: "system",
   });
+  const { setTheme } = useTheme();
   const [isAppLocked, setIsAppLocked] = useState(false);
   const [unlockedNoteIds, setUnlockedNoteIds] = useState<Set<string>>(
     () => new Set()
@@ -313,6 +329,7 @@ export default function NotesPage() {
         setTrashedNotes(result.trashedNotes);
         if (result.preferences) {
           setPreferences(result.preferences);
+          setTheme(result.preferences.theme ?? "system");
           if (result.preferences.appLockEnabled) {
             setIsAppLocked(true);
           }
@@ -340,7 +357,7 @@ export default function NotesPage() {
     return () => {
       active = false;
     };
-  }, [masterKey, user?.id, loadWorkspace, flushPendingEncryptedDrafts]);
+  }, [masterKey, user?.id, loadWorkspace, flushPendingEncryptedDrafts, setTheme]);
 
   const openTabs = useMemo(() => {
     const noteMap = new Map<string, DecryptedNote>();
@@ -603,7 +620,19 @@ export default function NotesPage() {
       setOpenTabIds((prev) =>
         prev.includes(note.id) ? prev : [...prev, note.id]
       );
+      if (
+        typeof window !== "undefined" &&
+        window.innerWidth < 768 &&
+        !selectedNoteId
+      ) {
+        window.history.pushState({ cnLayer: "note" }, "");
+      }
     }
+    if (editorCloseTimerRef.current) {
+      clearTimeout(editorCloseTimerRef.current);
+      editorCloseTimerRef.current = null;
+    }
+    setIsEditorClosing(false);
     setSelectedNoteId(note?.id ?? null);
     setCanvasTitle(note?.title ?? "");
     activeTextBlockIdRef.current = null;
@@ -671,7 +700,98 @@ export default function NotesPage() {
     });
   }
 
+  const triggerListBackIn = useCallback(() => {
+    setAnimateListBackIn(true);
+    if (listBackTimerRef.current) clearTimeout(listBackTimerRef.current);
+    listBackTimerRef.current = setTimeout(() => {
+      setAnimateListBackIn(false);
+    }, 280);
+  }, []);
+
+  const closeNoteWithSlide = useCallback(() => {
+    const clearSelectedNote = () => {
+      setDraftNote(null);
+      draftNoteRef.current = null;
+      setSelectedNoteId(null);
+      setCanvasTitle("");
+      activeTextBlockIdRef.current = null;
+      setNoteContent(null);
+      setSaveStatus("idle");
+      setEditorSessionKey("none");
+    };
+
+    if (typeof window !== "undefined" && window.innerWidth >= 768) {
+      clearSelectedNote();
+      return;
+    }
+    if (editorCloseTimerRef.current) return;
+    setIsEditorClosing(true);
+    editorCloseTimerRef.current = setTimeout(() => {
+      editorCloseTimerRef.current = null;
+      setIsEditorClosing(false);
+      triggerListBackIn();
+      clearSelectedNote();
+    }, 220);
+  }, [triggerListBackIn]);
+
+  // Keep latest mobile navigation state for hardware/gesture Back (popstate)
+  useEffect(() => {
+    mobileBackStateRef.current = {
+      isMobileMenuOpen,
+      mobileTabSwitcherOpen,
+      settingsOpen,
+      selectedNoteId,
+      selectedNotebookId,
+      navView,
+    };
+  }, [
+    isMobileMenuOpen,
+    mobileTabSwitcherOpen,
+    settingsOpen,
+    selectedNoteId,
+    selectedNotebookId,
+    navView,
+  ]);
+
+  useEffect(() => {
+    function handlePopState() {
+      if (window.innerWidth >= 768) return;
+      const state = mobileBackStateRef.current;
+
+      if (state.isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
+      } else if (state.mobileTabSwitcherOpen) {
+        setMobileTabSwitcherOpen(false);
+      } else if (state.settingsOpen) {
+        setSettingsOpen(false);
+      } else if (state.selectedNoteId) {
+        closeNoteWithSlide();
+      } else if (state.selectedNotebookId) {
+        triggerListBackIn();
+        setSelectedNotebookId(null);
+      } else if (state.navView !== "all") {
+        triggerListBackIn();
+        setNavView("all");
+      }
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      if (editorCloseTimerRef.current) clearTimeout(editorCloseTimerRef.current);
+      if (listBackTimerRef.current) clearTimeout(listBackTimerRef.current);
+    };
+  }, [closeNoteWithSlide, triggerListBackIn]);
+
   function handleSelectView(view: NavView) {
+    if (
+      typeof window !== "undefined" &&
+      window.innerWidth < 768 &&
+      view !== navView &&
+      view !== "all"
+    ) {
+      window.history.pushState({ cnLayer: `view-${view}` }, "");
+    }
     setNavView(view);
     if (view !== "notebooks") {
       setSelectedNotebookId(null);
@@ -1733,10 +1853,20 @@ export default function NotesPage() {
             navView={navView}
             username={user.username}
             email={user.email}
+            theme={preferences.theme}
+            onThemeChange={(nextTheme: ThemeMode) => {
+              setPreferences((prev) => ({ ...prev, theme: nextTheme }));
+              setTheme(nextTheme, { syncRemote: true });
+            }}
             isMobileOpen={isMobileMenuOpen}
             onCloseMobile={() => setIsMobileMenuOpen(false)}
             onSelectView={handleSelectView}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={() => {
+              if (typeof window !== "undefined" && window.innerWidth < 768) {
+                window.history.pushState({ cnLayer: "settings" }, "");
+              }
+              setSettingsOpen(true);
+            }}
             onLogout={handleLogout}
           />
 
@@ -1744,9 +1874,15 @@ export default function NotesPage() {
             isCollapsed={isSidebarCollapsed}
             onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
             hasSelectedNote={selectedNote !== null}
+            animateBackIn={animateListBackIn}
             creatingNote={creatingNote}
             onCreateNote={handleCreateNote}
-            onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+            onOpenMobileMenu={() => {
+              if (typeof window !== "undefined" && window.innerWidth < 768) {
+                window.history.pushState({ cnLayer: "drawer" }, "");
+              }
+              setIsMobileMenuOpen(true);
+            }}
             width={sidebarWidth}
             onWidthChange={setSidebarWidth}
             navView={navView}
@@ -1803,7 +1939,8 @@ export default function NotesPage() {
         error={error}
         onDismissError={() => setError(null)}
         onCreateNote={handleCreateNote}
-        onCloseNote={() => selectNote(null)}
+        onCloseNote={closeNoteWithSlide}
+        isMobileClosing={isEditorClosing}
         onRenameNote={handleRenameNote}
         onSaveContent={handleSaveNoteContent}
         onMoveNote={handleMoveNote}
@@ -1818,7 +1955,12 @@ export default function NotesPage() {
           setNoteLockError(null);
           setNoteLockModal({ kind: "unlock", note: selectedNote });
         }}
-        onOpenMobileTabSwitcher={() => setMobileTabSwitcherOpen(true)}
+        onOpenMobileTabSwitcher={() => {
+          if (typeof window !== "undefined" && window.innerWidth < 768) {
+            window.history.pushState({ cnLayer: "tabs" }, "");
+          }
+          setMobileTabSwitcherOpen(true);
+        }}
         onSoftDeleteNote={requestSoftDeleteNote}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}

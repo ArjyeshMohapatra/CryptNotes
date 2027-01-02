@@ -86,20 +86,20 @@ function TabPreviewCard({
         transform: `translateX(${dragX}px)`,
         opacity,
       }}
-      className={`flex h-36 touch-pan-y select-none flex-col overflow-hidden rounded-xl border bg-surface-deep shadow-lg shadow-black/35 cursor-pointer ${
+      className={`flex h-38 touch-pan-y select-none flex-col overflow-hidden rounded-2xl border bg-card shadow-lg shadow-black/30 cursor-pointer ${
         dragging ? "transition-none" : "transition-[transform,opacity] duration-200"
       } ${
-        isActive ? "border-accent ring-1 ring-accent/40" : "border-white/10"
+        isActive ? "border-accent ring-1 ring-accent/40" : "border-white/8"
       }`}
     >
       {/* Card top bar (browser-tab style) */}
-      <div className="flex h-8 shrink-0 items-center justify-between gap-1.5 border-b border-white/10 bg-rail px-2.5">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex h-9 shrink-0 items-center justify-between gap-1.5 bg-surface-deep px-3">
+        <div className="flex min-w-0 items-center gap-2">
           {tab.isLocked ? (
-            <Lock className="h-3 w-3 shrink-0 text-accent" />
+            <Lock className="h-3.5 w-3.5 shrink-0 text-accent" />
           ) : (
             <FileText
-              className={`h-3 w-3 shrink-0 ${
+              className={`h-3.5 w-3.5 shrink-0 ${
                 isActive ? "text-accent" : "text-faint"
               }`}
             />
@@ -117,7 +117,7 @@ function TabPreviewCard({
             onClose();
           }}
           aria-label={`Close ${tab.title}`}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-faint hover:bg-white/10 hover:text-white cursor-pointer"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-faint hover:bg-white/10 hover:text-white cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -159,19 +159,33 @@ export function MobileTabSwitcher({
   onCreateNote,
   onClose,
 }: MobileTabSwitcherProps) {
-  if (!open) return null;
+  const [isClosing, setIsClosing] = useState(false);
+
+  if (!open && !isClosing) return null;
+
+  function handleAnimatedClose(afterClose?: () => void) {
+    if (isClosing) return;
+    setIsClosing(true);
+    window.setTimeout(() => {
+      setIsClosing(false);
+      afterClose?.();
+      onClose();
+    }, 220);
+  }
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Open note tabs"
-      className="fixed inset-0 z-50 flex flex-col bg-bg/98 text-foreground backdrop-blur-sm md:hidden"
+      className={`${
+        isClosing ? "cn-sheet-down" : "cn-sheet-up"
+      } fixed inset-0 z-50 flex flex-col bg-bg/98 text-foreground backdrop-blur-sm md:hidden`}
     >
       {/* Top bar */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 bg-rail px-4">
-        <div className="flex items-center gap-2">
-          <span className="flex h-5 min-w-5 items-center justify-center rounded border border-white/40 px-1 text-[10px] font-semibold text-white">
+      <div className="flex h-14 shrink-0 items-center justify-between bg-rail/90 px-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-6 min-w-6 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 px-1.5 text-[11px] font-semibold text-accent">
             {tabs.length}
           </span>
           <h2 className="text-sm font-semibold text-white">
@@ -184,16 +198,16 @@ export function MobileTabSwitcher({
             <button
               type="button"
               onClick={onCloseAll}
-              className="rounded-md px-2 py-1 text-xs text-red-300 hover:bg-red-500/15 cursor-pointer"
+              className="rounded-full bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/25 cursor-pointer"
             >
               Close all
             </button>
           )}
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => handleAnimatedClose()}
             aria-label="Close tab switcher"
-            className="rounded-md p-1.5 text-subtle hover:bg-white/10 hover:text-white cursor-pointer"
+            className="rounded-full p-2 text-subtle hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -217,10 +231,7 @@ export function MobileTabSwitcher({
                 tab={tab}
                 isActive={tab.id === activeTabId}
                 preview={tabPreviews[tab.id] ?? ""}
-                onSelect={() => {
-                  onSelectTab(tab);
-                  onClose();
-                }}
+                onSelect={() => handleAnimatedClose(() => onSelectTab(tab))}
                 onClose={() => onCloseTab(tab.id)}
               />
             ))}
@@ -229,14 +240,11 @@ export function MobileTabSwitcher({
       </div>
 
       {/* Bottom bar with New Tab button */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-t border-white/10 bg-rail px-4 pb-[env(safe-area-inset-bottom)]">
+      <div className="flex h-16 shrink-0 items-center justify-between bg-rail/90 px-4 pb-[env(safe-area-inset-bottom)]">
         <button
           type="button"
-          onClick={() => {
-            onCreateNote();
-            onClose();
-          }}
-          className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-medium text-btn-ink transition hover:bg-accent-hover cursor-pointer"
+          onClick={() => handleAnimatedClose(onCreateNote)}
+          className="inline-flex items-center gap-1.5 rounded-full bg-accent px-5 py-2.5 text-xs font-semibold text-btn-ink transition hover:bg-accent-hover cursor-pointer"
         >
           <Plus className="h-4 w-4" strokeWidth={2.2} />
           New note
@@ -244,8 +252,8 @@ export function MobileTabSwitcher({
 
         <button
           type="button"
-          onClick={onClose}
-          className="rounded-lg border border-white/15 bg-surface-deep px-4 py-2 text-xs font-medium text-text-soft hover:bg-white/10 hover:text-white cursor-pointer"
+          onClick={() => handleAnimatedClose()}
+          className="rounded-full border border-white/10 bg-surface-deep px-5 py-2.5 text-xs font-medium text-text-soft hover:bg-white/10 hover:text-white cursor-pointer"
         >
           Done
         </button>

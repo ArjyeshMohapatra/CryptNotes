@@ -138,10 +138,10 @@ function ToolbarButton({
       title={title}
       aria-label={title}
       aria-pressed={active}
-      className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+      className={`rounded-full p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default ${
         active
-          ? "bg-hover-active text-white"
-          : "text-subtle hover:bg-white/5 hover:text-white"
+          ? "bg-accent/15 text-accent"
+          : "text-subtle hover:bg-hover-active hover:text-foreground"
       }`}
     >
       {children}
@@ -637,10 +637,10 @@ export function NoteEditor({
           aria-expanded={openPopover === "heading"}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => togglePopover("heading", headingBtnRef.current, 210)}
-          className={`flex h-7 shrink-0 items-center gap-1.5 rounded border px-2 text-xs transition cursor-pointer ${
+          className={`flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs transition cursor-pointer ${
             openPopover === "heading"
-              ? "border-accent bg-hover-active text-white"
-              : "border-white/10 bg-rail text-text-soft hover:border-white/20 hover:text-white"
+              ? "border-accent/50 bg-accent/15 text-foreground"
+              : "border-border bg-bg text-text-soft hover:bg-hover-active hover:text-foreground"
           }`}
         >
           <ActiveHeadingIcon className="h-3.5 w-3.5 text-accent" />
@@ -651,7 +651,7 @@ export function NoteEditor({
         <ToolbarDivider />
 
         {/* Font Size Stepper */}
-        <div className="flex h-7 shrink-0 items-center gap-0.5 rounded border border-white/10 bg-rail px-1">
+        <div className="flex h-7 shrink-0 items-center gap-0.5 rounded-full border border-border bg-bg px-1.5">
           <button
             type="button"
             title="Decrease font size"
@@ -659,7 +659,7 @@ export function NoteEditor({
             disabled={currentFontSize <= MIN_FONT_SIZE}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => handleAdjustFontSize(-FONT_SIZE_STEP)}
-            className="rounded p-0.5 text-subtle hover:bg-white/10 hover:text-white disabled:opacity-35 cursor-pointer disabled:cursor-default"
+            className="rounded-full p-0.5 text-subtle hover:bg-hover-active hover:text-foreground disabled:opacity-35 cursor-pointer disabled:cursor-default"
           >
             <Minus className="h-3 w-3" />
           </button>
@@ -676,7 +676,7 @@ export function NoteEditor({
             disabled={currentFontSize >= MAX_FONT_SIZE}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => handleAdjustFontSize(FONT_SIZE_STEP)}
-            className="rounded p-0.5 text-subtle hover:bg-white/10 hover:text-white disabled:opacity-35 cursor-pointer disabled:cursor-default"
+            className="rounded-full p-0.5 text-subtle hover:bg-hover-active hover:text-foreground disabled:opacity-35 cursor-pointer disabled:cursor-default"
           >
             <Plus className="h-3 w-3" />
           </button>
@@ -816,10 +816,10 @@ export function NoteEditor({
           aria-expanded={openPopover === "align"}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => togglePopover("align", alignBtnRef.current, 168)}
-          className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition cursor-pointer ${
+          className={`flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs transition cursor-pointer ${
             openPopover === "align"
-              ? "border-accent bg-hover-active text-white"
-              : "border-white/10 bg-rail text-text-soft hover:border-white/20 hover:text-white"
+              ? "border-accent/50 bg-accent/15 text-foreground"
+              : "border-border bg-bg text-text-soft hover:bg-hover-active hover:text-foreground"
           }`}
         >
           <ActiveAlignIcon className="h-3.5 w-3.5 text-accent" />
@@ -901,7 +901,7 @@ export function NoteEditor({
               ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
               : { top: popoverPos.top, left: popoverPos.left }
           }
-          className="fixed z-50 w-[210px] rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
+          className="fixed z-50 w-[210px] rounded-2xl border border-border bg-surface-elevated p-1.5 text-xs text-text-soft shadow-2xl shadow-black/40"
         >
           {HEADING_OPTIONS.map(({ value, label, size, Icon }) => {
             const isActive = activeHeading.value === value;
@@ -911,10 +911,10 @@ export function NoteEditor({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleHeadingSelect(value)}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 transition cursor-pointer ${
                   isActive
-                    ? "bg-hover-active text-white"
-                    : "hover:bg-white/10 hover:text-white"
+                    ? "bg-accent/15 font-medium text-foreground"
+                    : "hover:bg-hover-active hover:text-foreground"
                 }`}
               >
                 <span className="flex items-center gap-2">
@@ -943,7 +943,7 @@ export function NoteEditor({
               ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
               : { top: popoverPos.top, left: popoverPos.left }
           }
-          className="fixed z-50 w-[168px] rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
+          className="fixed z-50 w-[168px] rounded-2xl border border-border bg-surface-elevated p-1.5 text-xs text-text-soft shadow-2xl shadow-black/40"
         >
           {ALIGN_OPTIONS.map(({ value, label, Icon }) => {
             const isActive = activeAlign.value === value;
@@ -953,10 +953,10 @@ export function NoteEditor({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleAlignSelect(value)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
+                className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 transition cursor-pointer ${
                   isActive
-                    ? "bg-hover-active text-white"
-                    : "hover:bg-white/10 hover:text-white"
+                    ? "bg-accent/15 font-medium text-foreground"
+                    : "hover:bg-hover-active hover:text-foreground"
                 }`}
               >
                 <Icon
@@ -980,7 +980,7 @@ export function NoteEditor({
               ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
               : { top: popoverPos.top, right: 16 }
           }
-          className="fixed z-50 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-white/10 bg-sidebar p-3 text-xs text-text-soft shadow-2xl shadow-black/45"
+          className="fixed z-50 w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface-elevated p-3.5 text-xs text-text-soft shadow-2xl shadow-black/40"
         >
           <div className="space-y-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-accent">
@@ -996,7 +996,7 @@ export function NoteEditor({
                   max={20}
                   value={tableRows}
                   onChange={(e) => setTableRows(Number(e.target.value))}
-                  className="w-full rounded border border-white/10 bg-input px-2 py-1 text-xs text-white outline-none focus:border-accent"
+                  className="w-full rounded-xl border border-border bg-input px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-accent"
                 />
               </label>
               <label className="space-y-1">
@@ -1007,7 +1007,7 @@ export function NoteEditor({
                   max={12}
                   value={tableCols}
                   onChange={(e) => setTableCols(Number(e.target.value))}
-                  className="w-full rounded border border-white/10 bg-input px-2 py-1 text-xs text-white outline-none focus:border-accent"
+                  className="w-full rounded-xl border border-border bg-input px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-accent"
                 />
               </label>
             </div>
@@ -1025,7 +1025,7 @@ export function NoteEditor({
             <button
               type="button"
               onClick={handleInsertTable}
-              className="w-full rounded-md bg-accent py-1.5 text-xs font-medium text-btn-ink transition hover:bg-accent-hover cursor-pointer"
+              className="w-full rounded-full bg-accent py-2 text-xs font-semibold text-btn-ink transition hover:bg-accent-hover cursor-pointer"
             >
               Insert {Math.min(20, Math.max(1, Math.floor(tableRows) || 1))}×
               {Math.min(12, Math.max(1, Math.floor(tableCols) || 1))} table
@@ -1043,7 +1043,7 @@ export function NoteEditor({
               ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
               : { top: popoverPos.top, left: popoverPos.left }
           }
-          className="fixed z-50 w-40 rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
+          className="fixed z-50 w-40 rounded-2xl border border-border bg-surface-elevated p-1.5 text-xs text-text-soft shadow-2xl shadow-black/40"
         >
           {BULLET_LIST_STYLES.map(({ value, label, preview }) => {
             const isActive =
@@ -1054,10 +1054,10 @@ export function NoteEditor({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleApplyBulletStyle(value)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
+                className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 transition cursor-pointer ${
                   isActive
-                    ? "bg-hover-active text-white"
-                    : "hover:bg-white/10 hover:text-white"
+                    ? "bg-accent/15 font-medium text-foreground"
+                    : "hover:bg-hover-active hover:text-foreground"
                 }`}
               >
                 <span className="w-4 text-center text-sm font-medium text-accent">
@@ -1079,7 +1079,7 @@ export function NoteEditor({
               ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
               : { top: popoverPos.top, left: popoverPos.left }
           }
-          className="fixed z-50 w-40 rounded-xl border border-white/10 bg-sidebar p-1.5 text-xs text-text-soft shadow-2xl shadow-black/45"
+          className="fixed z-50 w-40 rounded-2xl border border-border bg-surface-elevated p-1.5 text-xs text-text-soft shadow-2xl shadow-black/40"
         >
           {ORDERED_LIST_STYLES.map(({ value, label, preview }) => {
             const isActive =
@@ -1090,10 +1090,10 @@ export function NoteEditor({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleApplyOrderedStyle(value)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
+                className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 transition cursor-pointer ${
                   isActive
-                    ? "bg-hover-active text-white"
-                    : "hover:bg-white/10 hover:text-white"
+                    ? "bg-accent/15 font-medium text-foreground"
+                    : "hover:bg-hover-active hover:text-foreground"
                 }`}
               >
                 <span className="w-5 text-center text-xs font-medium tabular-nums text-accent">

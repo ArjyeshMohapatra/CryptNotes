@@ -262,7 +262,7 @@ export function LinkControls({
           onMouseLeave={() => {
             hideTimerRef.current = setTimeout(() => setHoverLink(null), 150);
           }}
-          className="fixed z-40 flex max-w-[340px] items-center gap-1 rounded-xl border border-accent/25 bg-rail/95 px-2 py-1.5 text-xs text-text-soft shadow-xl shadow-black/40 backdrop-blur-sm"
+          className="fixed z-40 flex max-w-[340px] items-center gap-1 rounded-full border border-accent/25 bg-rail/95 px-2.5 py-1.5 text-xs text-text-soft shadow-xl shadow-black/40 backdrop-blur-sm"
         >
           <a
             href={hoverLink.href}
@@ -356,9 +356,18 @@ export function LinkControls({
           style={
             isMobileViewport
               ? { bottom: 96, left: "50%", transform: "translateX(-50%)" }
-              : { top: editPos.top, right: 16 }
+              : {
+                  top:
+                    typeof window !== "undefined"
+                      ? Math.max(
+                          16,
+                          Math.min(editPos.top, window.innerHeight - 280)
+                        )
+                      : editPos.top,
+                  right: 16,
+                }
           }
-          className="fixed z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-white/10 bg-sidebar p-3.5 text-xs text-text-soft shadow-2xl shadow-black/45"
+          className="fixed z-50 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-surface-elevated p-4 text-xs text-text-soft shadow-2xl shadow-black/50"
         >
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-white">
@@ -368,7 +377,7 @@ export function LinkControls({
               type="button"
               onClick={onCloseEdit}
               aria-label="Close link dialog"
-              className="rounded p-0.5 text-subtle hover:bg-white/10 hover:text-white cursor-pointer"
+              className="rounded-full p-1 text-subtle hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -429,7 +438,7 @@ function LinkEditForm({
           value={linkText}
           onChange={(e) => setLinkText(e.target.value)}
           placeholder="Display text"
-          className="w-full rounded-lg border border-white/10 bg-input px-2.5 py-1.5 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
+          className="w-full rounded-xl border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
         />
       </label>
 
@@ -441,7 +450,7 @@ function LinkEditForm({
           value={linkUrl}
           onChange={(e) => setLinkUrl(e.target.value)}
           placeholder="https://example.com"
-          className="w-full rounded-lg border border-white/10 bg-input px-2.5 py-1.5 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
+          className="w-full rounded-xl border border-white/10 bg-input px-3 py-2 text-xs text-white placeholder:text-dim outline-none focus:border-accent"
         />
       </label>
 
@@ -450,7 +459,7 @@ function LinkEditForm({
           <button
             type="button"
             onClick={onRemove}
-            className="rounded-md px-2 py-1 text-xs text-red-300 hover:bg-red-500/15 cursor-pointer"
+            className="rounded-full px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/15 cursor-pointer"
           >
             Remove
           </button>
@@ -460,7 +469,7 @@ function LinkEditForm({
 
         <button
           type="submit"
-          className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-btn-ink transition hover:bg-accent-hover cursor-pointer"
+          className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-btn-ink transition hover:bg-accent-hover cursor-pointer"
         >
           Save
         </button>
