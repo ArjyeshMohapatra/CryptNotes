@@ -15,6 +15,9 @@ export const PORTAL_MESSAGES = {
     unpin: "Unpin",
     favorite: "Favorite",
     unfavorite: "Unfavorite",
+    readOnly: "Read only",
+    enableReadOnly: "Enable read-only mode",
+    disableReadOnly: "Disable read-only mode",
     showPassword: "Show password",
     hidePassword: "Hide password",
   },
@@ -53,6 +56,8 @@ export const PORTAL_MESSAGES = {
       loggedOutDescription: "Log in to unlock your local encryption key.",
       goToLogin: "Go to Login",
       logoutFailed: "Backend logout failed.",
+      logoutAllFailed:
+        "Could not log out all devices. Other sessions may still be active.",
     },
     defaults: {
       untitledNotebook: "Untitled Notebook",
@@ -118,6 +123,8 @@ export const PORTAL_MESSAGES = {
       restore: "Restore",
       deletePermanently: "Delete permanently",
       moveToBin: "Move to bin",
+      emptyBinPartialFailure: (count: number) =>
+        `Could not permanently delete ${count} item${count === 1 ? "" : "s"} from bin. Please try again.`,
     },
     confirmDelete: {
       notebookTitle: "Delete notebook?",
@@ -171,6 +178,10 @@ export const PORTAL_MESSAGES = {
     enterPasswordRequired: "Please enter the note lock password.",
     incorrectPassword: "Incorrect note lock password.",
     lockFailed: "Could not lock note.",
+    enableNoteLockFirst:
+      "Enable Note Lock in Settings → Privacy before locking notes.",
+    setSharedPasswordFirst:
+      "Set a shared note lock password in Settings → Privacy before locking notes.",
     removeLockFailed: "Could not remove note lock.",
     genericError: "Something went wrong. Please try again.",
   },

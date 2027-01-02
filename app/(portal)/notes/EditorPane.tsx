@@ -9,6 +9,7 @@ import {
   CheckCheck,
   ChevronDown,
   Clock,
+  FilePenLine,
   FileText,
   FolderInput,
   Loader2,
@@ -680,6 +681,29 @@ export function EditorPane({
 
             {!isSelectedNoteLocked && (
               <>
+                <button
+                  type="button"
+                  disabled={isEmptyUntitledDraft}
+                  onClick={() =>
+                    onPatchNoteFlags(selectedNote, {
+                      isReadonly: !selectedNote.isReadonly,
+                    })
+                  }
+                  title={
+                    selectedNote.isReadonly
+                      ? PORTAL_MESSAGES.common.disableReadOnly
+                      : PORTAL_MESSAGES.common.enableReadOnly
+                  }
+                  aria-label={PORTAL_MESSAGES.common.readOnly}
+                  aria-pressed={selectedNote.isReadonly}
+                  className={`rounded p-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    selectedNote.isReadonly
+                      ? "bg-accent/20 text-accent"
+                      : "text-subtle hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <FilePenLine className="h-3.5 w-3.5" />
+                </button>
                 <button
                   type="button"
                   disabled={isEmptyUntitledDraft}

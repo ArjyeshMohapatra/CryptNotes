@@ -1432,9 +1432,7 @@ export default function NotesPage() {
       }
 
       if (failedCount > 0) {
-        setError(
-          `Could not permanently delete ${failedCount} item${failedCount === 1 ? "" : "s"} from bin. Please try again.`
-        );
+        setError(PORTAL_MESSAGES.notes.bin.emptyBinPartialFailure(failedCount));
       }
     } catch {
       setError(PORTAL_MESSAGES.notes.errors.deleteNote);
@@ -1494,17 +1492,14 @@ export default function NotesPage() {
           error?: string;
         } | null;
         setError(
-          data?.error ||
-            "Could not log out all devices. Other sessions may still be active."
+          data?.error || PORTAL_MESSAGES.notes.session.logoutAllFailed
         );
         return;
       }
       await handleLogout();
     } catch (err) {
       console.error("Logout all error:", err);
-      setError(
-        "Could not log out all devices. Other sessions may still be active."
-      );
+      setError(PORTAL_MESSAGES.notes.session.logoutAllFailed);
     }
   }
 
@@ -1520,7 +1515,7 @@ export default function NotesPage() {
     }
 
     if (!preferences.noteLockEnabled) {
-      setError("Enable Note Lock in Settings → Privacy before locking notes.");
+      setError(PORTAL_MESSAGES.noteLock.enableNoteLockFirst);
       return;
     }
 
@@ -1528,9 +1523,7 @@ export default function NotesPage() {
       preferences.noteLockMode === "shared" &&
       !preferences.hasSharedNoteLockPassword
     ) {
-      setError(
-        "Set a shared note lock password in Settings → Privacy before locking notes."
-      );
+      setError(PORTAL_MESSAGES.noteLock.setSharedPasswordFirst);
       return;
     }
 
